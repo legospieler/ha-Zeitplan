@@ -3,8 +3,6 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from homeassistant.auth.permissions.const import POLICY_CONTROL
-
 from .access_control import profile_can, schedule_is_allowed, user_can_control_entity
 
 
@@ -46,6 +44,7 @@ async def async_execute_as_creator(
     service: str,
     service_data: dict[str, Any],
     context_factory: Callable[..., Any],
+    policy: str,
 ) -> tuple[bool, str | None]:
     """Execute one action only with its active creator's current HA permission."""
     creator_id = schedule.get("created_by")
@@ -59,14 +58,14 @@ async def async_execute_as_creator(
     if execution_user is None or not execution_user.is_active:
         return False, "Erstellerkonto ist nicht mehr aktiv; Ausführung verweigert"
 
-    if not user_can_control_entity(execution_user, entity_id, POLICY_CONTROL):
+    if not user_can_control_entity(execution_user, entity_id, policy):
         return False, (
             f"{entity_id}: Ersteller besitzt aktuell kein "
             "Home-Assistant-Steuerrecht"
         )
 
     if not hass.services.has_service(domain, service):
-        raise RuntimeError(f" Dienst {domain}.{service} ist nicht mehr registriert")
+        raise RuntimeError(f"Dienst {domain}.{service} ist nicht mehr registriert")
 
     await hass.services.async_call(
         domain,
