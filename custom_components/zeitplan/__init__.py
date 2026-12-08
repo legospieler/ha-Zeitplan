@@ -20,7 +20,8 @@ from homeassistant.components.http import StaticPathConfig
 
 from .const import DOMAIN, STORAGE_KEY, STORAGE_VERSION
 from .history import normalize_history_retention_days, prune_history_entries
-from .access_control import (empty_access_control, normalize_access_control, profile_for, profile_can, entity_is_allowed, schedule_is_allowed, condition_entity_ids, is_admin, user_can_control_entity)
+from .access_control import (empty_access_control, normalize_access_control, profile_for, profile_can, entity_is_allowed, schedule_is_allowed, condition_entity_ids, is_admin)
+from .security import async_execute_as_creator, filter_upcoming_events, validate_upcoming_access
 from .model import ScheduleError, async_condition_matches, async_condition_report, condition_matches, season_matches, validate_schedule
 from .scheduler import ScheduleEngine
 from .season_days import (DEFAULT_GERMAN_SEASON_DAYS, DEFAULT_ISLAMIC_SEASON_DAYS, normalize_season_days, normalize_season_settings, season_day_date, validate_season_day)
@@ -322,27 +323,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             service_data = dict(target.get("service_data", {}))
             service_data["entity_id"] = entity_id
             try:
-                creator_id = schedule.get("created_by")
-                execution_user = await hass.auth.async_get_user(creator_id) if creator_id else None
-                if not creator_id:
-                    log(schedule, "skipped", f"Aktion {index}: Zeitplan hat keinen gespeicherten Ersteller; bitte als berechtigter Benutzer erneut speichern", due)
-                    await persist()
-                    continue
-                if execution_user is None or not execution_user.is_active:
-                    log(schedule, "skipped", f"Aktion {index}: Erstellerkonto ist nicht mehr aktiv; Ausführung verweigert", due)
-                    await persist()
-                    continue
-                if not user_can_control_entity(execution_user, entity_id, POLICY_CONTROL):
-                    log(schedule, "skipped", f"Aktion {index}: {entity_id}: Ersteller besitzt aktuell kein Home-Assistant-Steuerrecht", due)
-                    await persist()
-                    continue
-                if not hass.services.has_service(domain, service):
-                    raise RuntimeError(f"Dienst {domain}.{service} ist nicht mehr registriert")
-                await hass.services.async_call(
-                    domain, service, service_data,
-                    context=Context(user_id=creator_id),
-                    blocking=True,
+                executed, denial_reason = await async_execute_as_creator(
+                    hass,
+                    schedule,
+                    entity_id,
+                    domain,
+                    service,
+                    service_data,
+                    Context,
+                    POLICY_CONTROL,
                 )
+                if not executed:
+                    log(schedule, "skipped", f"Aktion {index}: {denial_reason}", due)
+                    await persist()
+                    continue
                 ran += 1
                 log(schedule, "executed", f"Aktion {index}: {entity_id}: {domain}.{service} ({target.get('value_label', '')})", due)
                 await persist()
@@ -959,15 +953,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     @websocket_api.async_response
     async def ws_upcoming(hass, connection, msg):
         profile, _areas, entity_areas, _floors, entity_floors = access_context(connection)
-        if not profile_can(profile, "view"):
-            connection.send_error(msg["id"], "not_authorized", "Du darfst Zeitpläne nicht anzeigen")
+        try:
+            validate_upcoming_access(profile, msg["days"])
+        except PermissionError as err:
+            connection.send_error(msg["id"], "not_authorized", str(err))
             return
-        visible = [
-            event for event in upcoming(msg["days"])
-            if any(schedule["id"] == event["schedule_id"] and schedule_is_allowed(
-                schedule, profile, data["access_control"]["entity_groups"], entity_areas, entity_floors
-            ) for schedule in data["schedules"])
-        ]
+        except ValueError as err:
+            connection.send_error(msg["id"], "invalid_days", str(err))
+            return
+        events = upcoming(msg["days"])
+        visible = filter_upcoming_events(
+            events,
+            data["schedules"],
+            profile,
+            data["access_control"]["entity_groups"],
+            entity_areas,
+            entity_floors,
+        )
         connection.send_result(msg["id"], visible)
 
     @websocket_api.websocket_command({vol.Required("type"): "zeitplan/entity_global_toggle", vol.Required("entity_id"): str, vol.Required("enabled"): bool})
