@@ -377,7 +377,7 @@ Die JavaScript-Ressource wird bei der Einrichtung der Integration automatisch re
 Die JavaScript-Ressource lautet:
 
 ~~~text
-/zeitplan/zeitplan-card-0.5.3.js
+/zeitplan/zeitplan-card-0.5.4.js
 ~~~
 
 Ressourcentyp: **JavaScript-Modul**.
