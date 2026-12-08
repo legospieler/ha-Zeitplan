@@ -16,5 +16,8 @@
     "http",
     "websocket_api",
     "sun"
+  ],
+  "categories": [
+    "helpers"
   ]
 }
