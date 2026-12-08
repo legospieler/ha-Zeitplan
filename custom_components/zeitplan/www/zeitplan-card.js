@@ -1,0 +1,1371 @@
+/* Zeitplan Lovelace card – local Home Assistant websocket UI */
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
+const CARD_HOST_SELECTOR = ':is(zeitplan-roles-card,zeitplan-groups-card,zeitplan-season-card,zeitplan-entities-card,zeitplan-calendar-card,zeitplan-schedules-card,zeitplan-history-card)';
+
+const CARD_STYLES = ".live-condition{margin-top:14px;padding-top:12px;border-top:1px solid var(--divider-color)}.live-condition>p{margin:8px 0}.live-condition-row{display:flex;align-items:flex-start;gap:9px;padding:8px 10px;margin:5px 0;border:1px solid var(--divider-color);border-radius:9px;background:var(--secondary-background-color);font-size:13px;line-height:1.4}.live-condition-icon{display:inline-grid;place-items:center;flex:0 0 20px;width:20px;height:20px;border-radius:50%;font-weight:800;font-size:13px}.live-condition-row.is-ok .live-condition-icon{color:#168447;background:color-mix(in srgb,#168447 14%,transparent)}.live-condition-row.is-failed .live-condition-icon{color:var(--error-color);background:color-mix(in srgb,var(--error-color) 13%,transparent)}.live-condition-label{min-width:0;overflow-wrap:anywhere}:host{display:block;color:var(--primary-text-color)}button,select,input{font:inherit}.toolbar,.filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 14px}.toolbar button,.filters button,.actions button,.dialog button{border:0;border-radius:18px;padding:8px 12px;background:var(--secondary-background-color);color:var(--primary-text-color);cursor:pointer}.filters label{display:flex;gap:6px;align-items:center}.filters select{max-width:230px}.section{border-top:1px solid var(--divider-color);padding:12px 14px}.safety{padding:14px;background:var(--warning-color, #8a5a00);color:var(--primary-text-color);border-bottom:1px solid var(--divider-color)}.safety p{margin:6px 0}.section h3{font-size:15px;margin:0 0 8px}.item{padding:10px 0;border-bottom:1px solid var(--divider-color)}.head,.target{display:flex;justify-content:space-between;gap:8px;align-items:center}.name{font-weight:600}.muted,small{color:var(--secondary-text-color);font-size:12px}.targets{display:grid;gap:5px;margin:8px 0}.target{font-size:13px}.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.actions button{font-size:12px}.danger{color:var(--error-color)!important}.dialog{box-sizing:border-box;width:min(760px,calc(100vw - 24px));max-width:760px;max-height:90vh;margin:auto;padding:18px;border:1px solid var(--divider-color);border-radius:18px;background:var(--card-background-color);color:var(--primary-text-color);overflow:auto}.dialog::backdrop{background:rgba(0,0,0,.48)}.detail-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.detail-head h3{margin:0 0 5px}.detail-info{padding:10px 0}.detail-info p{line-height:1.45}.detail-actions{padding:10px 0;border-top:1px solid var(--divider-color)}.detail-delete{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--divider-color);padding-top:12px;margin-top:8px}.detail-delete .danger{color:var(--error-color)!important}.dialog label{display:block;font-size:12px;margin:9px 0 4px;color:var(--secondary-text-color)}.dialog input,.dialog select{box-sizing:border-box;width:100%;padding:8px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.checks{display:flex;gap:8px;flex-wrap:wrap}.checks label{display:flex;align-items:center;gap:3px}.checks input{width:auto}.target-edit{border:1px solid var(--divider-color);padding:10px;border-radius:9px;margin:8px 0}.presence-settings{border-top:1px solid var(--divider-color);border-bottom:1px solid var(--divider-color);padding:10px 0;margin:12px 0}.editor-title{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.editor-title h3{margin:0}.editor-title .muted-note{margin:4px 0 0}.editor-section{padding:14px 0;border-bottom:1px solid var(--divider-color)}.editor-section h4{font-size:15px;margin:0 0 10px}.advanced-conditions{margin:12px 0;border:1px solid var(--divider-color);border-radius:10px;padding:0 12px}.advanced-conditions>summary{cursor:pointer;list-style:none;padding:12px 0}.advanced-conditions>summary::-webkit-details-marker{display:none}.advanced-conditions>summary h4{display:inline-block;margin:0}.advanced-conditions[open]>summary{border-bottom:1px solid var(--divider-color)}.advanced-conditions>.editor-section:last-of-type{border-bottom:0}.secondary-action{margin-top:8px}.repeat-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.repeat-presets label{display:flex;align-items:center;gap:7px;padding:10px;border:1px solid var(--divider-color);border-radius:9px;color:var(--primary-text-color);font-size:13px}.repeat-presets input,.advanced-check input{width:auto}.repeat-presets input{accent-color:var(--primary-color)}#customDays{margin-top:10px}#customDays[hidden],#onceDateField[hidden],#intervalWeeksField[hidden],#recurringValidityFields[hidden],#presencePeople[hidden],#sunOffsetField[hidden],#fixedTimeField[hidden]{display:none}.entity-picker-dialog{width:min(520px,calc(100vw - 24px))}.target-edit .entity-pick{display:block;width:100%;text-align:left;border:1px solid var(--divider-color);border-radius:8px;padding:10px;background:var(--card-background-color)}.season-date-fields{display:grid;grid-template-columns:minmax(70px,90px) minmax(90px,1fr);gap:8px;max-width:260px}.season-date-fields[hidden]{display:none}.season-date-fields>div{min-width:0}.season-date-fields input,.season-date-fields select{width:100%;box-sizing:border-box}.offset-control{display:flex;align-items:center;gap:10px}.offset-control input{max-width:110px}.offset-control span{font-size:12px;color:var(--secondary-text-color)}.advanced-settings{margin:12px 0;border:1px solid var(--divider-color);border-radius:10px;padding:10px}.advanced-settings>summary{cursor:pointer;font-weight:600}.advanced-content{padding-top:8px}.advanced-content>.grid{margin-top:12px}.advanced-content>label{margin-top:12px}.presence-settings{margin:10px 0}.advanced-check{display:flex!important;align-items:center;gap:7px}.editor-actions{position:sticky;bottom:-18px;background:var(--card-background-color);padding:12px 0 2px}.editor-actions{display:flex;justify-content:flex-end;gap:10px}.editor-actions #cancel-edit{background:color-mix(in srgb,var(--error-color) 13%,var(--card-background-color));color:var(--error-color);border:1px solid color-mix(in srgb,var(--error-color) 45%,var(--divider-color));font-weight:600;padding:11px 18px}.editor-actions #save{background:var(--primary-color);color:var(--text-primary-color,var(--text-light-primary-color,#fff));font-weight:600;padding:11px 18px}.editor-section .target-edit{background:var(--secondary-background-color)}.presence-settings summary{cursor:pointer;font-weight:600}.presence-settings .presence-person{display:flex;align-items:center;gap:7px;margin:7px 0;color:var(--primary-text-color);font-size:13px}.presence-settings .presence-person input{width:auto}.presence-advanced-zone{min-height:110px!important;padding:6px!important}.presence-advanced-zone option{padding:5px}.presence-settings .presence-person small{margin-left:auto}.target-edit button{float:right}.target-edit .value-area{clear:both}.muted-note{font-size:11px;color:var(--secondary-text-color)}.calendar-head,.calendar-nav,.calendar-views{display:flex;align-items:center;gap:6px}.calendar-head,.calendar-nav{justify-content:space-between}.calendar-nav{margin:10px 0}.calendar-nav strong{font-size:14px;text-align:center}.calendar-views button[aria-pressed=true]{background:var(--primary-color);color:white}.cal-event{display:block;width:100%;text-align:left;border-radius:8px!important;margin:4px 0;padding:7px 9px!important;background:var(--secondary-background-color)!important}.cal-event.presence-home{background:color-mix(in srgb,#2e9d55 22%,var(--card-background-color))!important;border-left:4px solid #2e9d55!important}.cal-event.presence-away{background:color-mix(in srgb,#d9822b 22%,var(--card-background-color))!important;border-left:4px solid #d9822b!important}.cal-event.presence-always{background:color-mix(in srgb,#3478c8 22%,var(--card-background-color))!important;border-left:4px solid #3478c8!important}.cal-event.disabled{background:color-mix(in srgb,#8a8f98 20%,var(--card-background-color))!important;border-left:4px solid #8a8f98!important}.cal-dots i.presence-home{background:#2e9d55!important}.cal-dots i.presence-away{background:#d9822b!important}.cal-dots i.presence-always{background:#3478c8!important}.cal-dots i.disabled{background:#8a8f98!important}.cal-status{display:inline-block;min-width:20px;font-weight:800;color:var(--primary-color)}.cal-live{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;margin-right:3px;border-radius:50%;font-size:12px;font-weight:800}.cal-live.ok{color:#168447;background:color-mix(in srgb,#168447 14%,transparent)}.cal-live.blocked{color:var(--error-color);background:color-mix(in srgb,var(--error-color) 12%,transparent)}.cal-live.unknown{color:#b7791f;background:color-mix(in srgb,#b7791f 14%,transparent)}.cal-live.disabled{color:var(--secondary-text-color);background:var(--secondary-background-color)}.execution-row{padding:9px 0;border-bottom:1px solid var(--divider-color)}.execution-row b{display:block}.execution-row small{display:block;margin-top:3px;white-space:normal}.execution-status{color:var(--primary-color)}.cal-event small{display:block}.cal-sun-time{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}.cal-sun-time>span{font-weight:500;font-size:.9em}.cal-sun-time strong{font-weight:700}.cal-event.disabled{opacity:.5}.cal-event.excluded{opacity:.55;text-decoration:line-through;border:1px dashed var(--secondary-text-color)!important}.cal-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.cal-week-day{min-width:0;border:1px solid var(--divider-color);border-radius:8px;padding:6px 4px;min-height:100px}.cal-week-day.today,.cal-month-day.today{border-color:var(--primary-color)}.cal-week-day>strong{display:block;text-align:center;font-size:12px}.cal-week-day .cal-event{font-size:11px;padding:5px!important}.cal-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.cal-month-label{text-align:center;color:var(--secondary-text-color);font-size:11px;padding:4px}.cal-month-day{min-width:0;min-height:112px;border:1px solid var(--divider-color);border-radius:7px;padding:5px;background:var(--card-background-color);color:var(--primary-text-color);overflow:hidden}.cal-month-day>strong{display:block;text-align:right;font-size:12px;padding:0 3px 4px}.cal-month-day>strong button{border:0;background:transparent;color:inherit;padding:2px 4px;cursor:pointer}.cal-month-day.outside{opacity:.48}.cal-month-events{display:grid;gap:3px}.cal-month-day .cal-event{font-size:10px;line-height:1.25;padding:5px!important;margin:0;overflow-wrap:anywhere}.cal-month-day .cal-event small{font-size:9px;line-height:1.2}.cal-month-day .cal-status,.cal-month-day .cal-live{min-width:14px;height:14px;font-size:10px}.filters{align-items:flex-end}.filters label{flex-direction:column;align-items:flex-start;font-size:12px}.text-overview-row{padding:9px 0;border-bottom:1px solid var(--divider-color)}.text-overview-row>div{display:flex;align-items:center;gap:8px}.text-overview-row small{display:block;margin-top:3px}.overview-status{font-size:10px;padding:2px 7px;border-radius:10px;background:var(--secondary-background-color)}.overview-status.enabled{color:var(--success-color,#168447)}.overview-status.disabled{color:var(--secondary-text-color)}.filters select{max-width:190px;min-width:120px}.cal-month{align-items:stretch}.cal-month-label{font-weight:600}.cal-month-day.today{border:2px solid var(--primary-color)}.cal-dots i.live-ok{outline:2px solid #168447;outline-offset:1px}.cal-dots i.live-blocked{outline:2px solid var(--error-color);outline-offset:1px}.cal-dots i.live-unknown{outline:2px dotted #b7791f;outline-offset:1px}.cal-dots i.live-disabled{opacity:.35}@media(max-width:600px){.cal-week{grid-template-columns:1fr}.cal-week-day{min-height:0}.cal-week-day>strong{text-align:left}.calendar-head{align-items:flex-start;flex-direction:column}.calendar-views{width:100%}.calendar-views button{flex:1}}@media(max-width:500px){.grid{grid-template-columns:1fr}}/* Modern editor visual refresh – presentation only */ .dialog{width:min(700px,calc(100vw - 20px));max-height:min(92vh,920px);padding:22px;border:1px solid var(--divider-color);border-radius:22px;box-shadow:0 18px 60px rgba(0,0,0,.24)} .dialog::backdrop{background:rgba(10,18,30,.58);backdrop-filter:blur(3px)} .editor-title{align-items:center;padding:2px 2px 18px;margin-bottom:4px;border-bottom:1px solid var(--divider-color)} .editor-title h3{font-size:21px;font-weight:700;letter-spacing:-.35px} .editor-title .muted-note{font-size:13px;margin-top:5px} .editor-title>button{width:36px;height:36px;padding:0;border-radius:50%;font-size:17px;background:var(--secondary-background-color)} .editor-section{margin:14px 0 0;padding:17px;border:1px solid var(--divider-color);border-radius:16px;background:var(--secondary-background-color)} .editor-section h4{display:flex;align-items:center;gap:10px;margin:0 0 15px;font-size:15px;font-weight:700;letter-spacing:.1px} .editor-section h4::first-letter{color:var(--primary-color)} .dialog label{display:block;margin:11px 0 6px;font-size:12px;font-weight:600;letter-spacing:.15px;color:var(--secondary-text-color)} .dialog input:not([type=checkbox]):not([type=radio]),.dialog select{min-height:42px;padding:9px 12px;border:1px solid var(--divider-color);border-radius:11px;background:var(--card-background-color);font-size:14px;transition:border-color .15s,box-shadow .15s} .dialog input:focus,.dialog select:focus{outline:none;border-color:var(--primary-color);box-shadow:0 0 0 2px color-mix(in srgb,var(--primary-color) 18%,transparent)} .grid{gap:12px} .offset-control{align-items:center} .offset-control input{max-width:125px} .target-edit{position:relative;margin:10px 0;padding:14px;border:1px solid var(--divider-color);border-radius:14px;background:var(--card-background-color)!important;box-shadow:0 2px 8px rgba(0,0,0,.035)} .target-edit-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.target-edit-head .remove{float:none}.target-edit .remove{float:right;margin:-3px -3px 4px 8px;padding:6px 10px;border-radius:9px;color:var(--error-color);background:color-mix(in srgb,var(--error-color) 9%,var(--card-background-color));font-size:12px} .target-edit .entity-pick{float:none;display:block;clear:both;width:100%;min-height:44px;padding:10px 12px;border-radius:11px;background:var(--card-background-color);border:1px solid var(--divider-color);font-size:14px;text-align:left} .target-edit .value-area{padding-top:2px} .secondary-action{display:flex;align-items:center;justify-content:center;width:100%;min-height:42px;margin-top:12px;padding:10px 14px!important;border:1px dashed var(--primary-color)!important;border-radius:12px!important;background:color-mix(in srgb,var(--primary-color) 6%,var(--card-background-color))!important;color:var(--primary-color)!important;font-weight:650} .repeat-presets{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px} .repeat-presets label{min-height:44px;margin:0;padding:10px 12px;border:1px solid var(--divider-color);border-radius:12px;background:var(--card-background-color);font-size:13px;font-weight:550;transition:border-color .15s,background .15s} .repeat-presets label:has(input:checked){border-color:var(--primary-color);background:color-mix(in srgb,var(--primary-color) 10%,var(--card-background-color));color:var(--primary-text-color)} .repeat-presets input{width:17px;height:17px;accent-color:var(--primary-color)} #onceDateField{margin-top:12px;padding:12px;border-radius:12px;background:var(--card-background-color)} #customDays{padding-top:4px} #customDays label{display:flex;align-items:center;justify-content:center;min-width:42px;min-height:38px;margin:3px;padding:7px 10px;border:1px solid var(--divider-color);border-radius:10px;background:var(--card-background-color);color:var(--primary-text-color)} #customDays input{accent-color:var(--primary-color)} .advanced-settings{margin:14px 0 0;padding:14px 16px;border:1px solid var(--divider-color);border-radius:15px;background:var(--secondary-background-color)} .advanced-settings>summary,.presence-settings summary{display:flex;align-items:center;min-height:28px;font-size:14px} .advanced-content{padding-top:12px} .presence-settings{padding:12px;border:1px solid var(--divider-color);border-radius:12px;background:var(--card-background-color)} .presence-settings .presence-person{padding:7px 0;border-bottom:1px solid var(--divider-color)} .editor-actions{bottom:-22px;display:flex;justify-content:flex-end;gap:9px;margin:14px -22px -22px;padding:14px 22px 18px;border-top:1px solid var(--divider-color);background:var(--card-background-color);box-shadow:0 -8px 18px rgba(0,0,0,.045)} .editor-actions #save{min-height:44px;padding:11px 22px;border-radius:12px;background:var(--primary-color);color:var(--text-primary-color,var(--text-light-primary-color,#fff));font-size:14px;font-weight:700;box-shadow:0 2px 8px color-mix(in srgb,var(--primary-color) 25%,transparent)} .entity-picker-dialog{width:min(520px,calc(100vw - 20px))} .entity-picker-dialog .editor-title{margin-bottom:14px} .entity-picker-dialog .advanced-check{display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid var(--divider-color);border-radius:11px;background:var(--secondary-background-color);color:var(--primary-text-color)} .entity-picker-dialog .advanced-check input{width:17px;height:17px;accent-color:var(--primary-color)} .dialog button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px} @media(max-width:600px){.dialog{width:calc(100vw - 12px);max-height:94vh;padding:16px;border-radius:18px}.editor-section{padding:14px;border-radius:14px}.editor-actions{margin:14px -16px -16px;padding:12px 16px 14px}.repeat-presets{grid-template-columns:1fr 1fr}} @media(max-width:380px){.repeat-presets{grid-template-columns:1fr}.editor-title h3{font-size:19px}}.action-toolbar{display:flex;flex-direction:column;align-items:stretch;gap:4px}.action-toolbar .advanced-check{margin:0 0 4px}.action-choice{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.action-choice-button{border:1px solid var(--divider-color);border-radius:8px;background:var(--secondary-background-color);color:var(--primary-text-color);padding:9px 12px;min-height:40px}.action-choice-button.selected{background:var(--primary-color);border-color:var(--primary-color);color:var(--text-primary-color,#fff)}.range-value{display:flex;align-items:center;gap:12px}.range-value input[type=range]{flex:1;min-width:0;width:100%;accent-color:var(--primary-color)}.range-value output{min-width:52px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}.value-area input[type=range]{padding:0}.grid>div{min-width:0}.dialog input[type=\"time\"],.dialog input[type=\"date\"]{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding:8px 6px;font-size:14px;-webkit-appearance:none;appearance:none}@media(max-width:600px){.grid{grid-template-columns:minmax(0,1fr)}.grid>div{min-width:0}.dialog input[type=\"time\"],.dialog input[type=\"date\"]{width:100%;max-width:100%;min-width:0;padding:8px 5px;font-size:14px}}:host([data-card-view=\"calendar\"]) .text-overview-section,:host([data-card-view=\"calendar\"]) .schedule-list-section,:host([data-card-view=\"calendar\"]) .upcoming-section,:host([data-card-view=\"calendar\"]) .history-section{display:none!important}:host([data-card-view=\"text\"]) .toolbar,:host([data-card-view=\"text\"]) .filters,:host([data-card-view=\"text\"]) .calendar,:host([data-card-view=\"text\"]) .schedule-list-section,:host([data-card-view=\"text\"]) .upcoming-section,:host([data-card-view=\"text\"]) .history-section{display:none!important}:host([data-card-view=\"schedules\"]) .calendar,:host([data-card-view=\"schedules\"]) .text-overview-section,:host([data-card-view=\"schedules\"]) .upcoming-section,:host([data-card-view=\"schedules\"]) .history-section{display:none!important}:host([data-card-view=\"upcoming\"]) .toolbar,:host([data-card-view=\"upcoming\"]) .filters,:host([data-card-view=\"upcoming\"]) .calendar,:host([data-card-view=\"upcoming\"]) .text-overview-section,:host([data-card-view=\"upcoming\"]) .schedule-list-section,:host([data-card-view=\"upcoming\"]) .history-section{display:none!important}:host([data-card-view=\"history\"]) .toolbar,:host([data-card-view=\"history\"]) .filters,:host([data-card-view=\"history\"]) .calendar,:host([data-card-view=\"history\"]) .text-overview-section,:host([data-card-view=\"history\"]) .schedule-list-section,:host([data-card-view=\"history\"]) .upcoming-section{display:none!important}".replaceAll(':host([', CARD_HOST_SELECTOR+'[').replaceAll(':host', CARD_HOST_SELECTOR);
+
+const CARD_DESIGN_SYSTEM = `
+:host{display:block;color:var(--primary-text-color);--zp-space:14px;--zp-radius:12px;--zp-control-radius:18px}
+:host .zp-condition-block{display:grid;gap:6px;margin-top:8px}:host .zp-condition-icons{display:flex;flex-wrap:wrap;gap:6px}:host .zp-condition-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid var(--divider-color);border-radius:999px;background:var(--secondary-background-color);font-size:11px;font-weight:600;line-height:1.2}:host .zp-condition-badge>span:first-child{font-size:13px}:host .zp-schedule-meta{display:grid;grid-template-columns:minmax(118px,.8fr) minmax(0,1.4fr);gap:10px;align-items:stretch;margin:12px 0}
+:host .zp-schedule-time{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;border:1px solid var(--divider-color);border-radius:12px;background:var(--secondary-background-color)}
+:host .zp-time-icon{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--primary-color) 13%,transparent);color:var(--primary-color);font-size:21px}
+:host .zp-time-copy{display:flex;flex-direction:column;min-width:0;gap:2px}
+:host .zp-time-copy small{font-size:10px;color:var(--secondary-text-color)}
+:host .zp-time-copy b{font-size:17px;line-height:1.2;overflow-wrap:anywhere}
+:host .zp-schedule-repeat{display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0;padding:8px 10px;border:1px solid var(--divider-color);border-radius:12px;background:var(--secondary-background-color)}
+:host .zp-weekdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+:host .zp-weekday{display:grid;place-items:center;min-width:0;min-height:27px;border:1px solid var(--divider-color);border-radius:7px;background:var(--card-background-color);color:var(--secondary-text-color);font-size:10px;font-weight:650}
+:host .zp-weekday.active{border-color:color-mix(in srgb,#168447 55%,var(--divider-color));background:color-mix(in srgb,#168447 14%,var(--card-background-color));color:#168447}
+:host .zp-repeat-label{font-size:10px;color:var(--secondary-text-color);text-align:center}
+:host .zp-weekdays.zp-once{display:flex;align-items:center}
+:host .zp-once-date{display:inline-flex;align-items:center;min-height:27px;padding:0 9px;border-radius:8px;background:color-mix(in srgb,var(--primary-color) 12%,var(--card-background-color));color:var(--primary-text-color);font-size:12px;font-weight:650}
+@media(max-width:420px){:host .zp-schedule-meta{grid-template-columns:1fr;gap:7px}:host .zp-schedule-time{min-height:54px}:host .zp-schedule-repeat{padding:9px 10px}}
+
+:host ha-card{overflow:hidden}
+:host .zp-error{padding:16px}:host .used-target-value{display:flex;align-items:center;gap:10px;margin:7px 0;padding:9px 11px;border:1px solid var(--divider-color);border-left:4px solid var(--primary-color);border-radius:10px;background:var(--secondary-background-color)}:host .used-target-icon{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:8px;background:color-mix(in srgb,var(--primary-color) 13%,transparent);font-size:16px;font-weight:800}:host .used-target-copy{display:flex;flex-direction:column;gap:2px;min-width:0}:host .used-target-copy small{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--secondary-text-color)}:host .used-target-copy b{font-size:14px;line-height:1.3;overflow-wrap:anywhere}:host .used-target-value.on{border-left-color:#168447;background:color-mix(in srgb,#168447 9%,var(--card-background-color))}:host .used-target-value.on .used-target-icon{color:#168447}:host .used-target-value.off{border-left-color:#cf4545;background:color-mix(in srgb,#cf4545 9%,var(--card-background-color))}:host .used-target-value.off .used-target-icon{color:#cf4545}:host .used-target-value.light{border-left-color:#d69b16;background:color-mix(in srgb,#e4ad27 11%,var(--card-background-color))}:host .used-target-value.light .used-target-icon{color:#b47c00}:host .used-target-value.climate{border-left-color:#df7138;background:color-mix(in srgb,#df7138 10%,var(--card-background-color))}:host .used-target-value.climate .used-target-icon{color:#c45c28}:host .used-target-value.cover,:host .used-target-value.fan,:host .used-target-value.media,:host .used-target-value.select,:host .used-target-value.numeric{border-left-color:#3979c6;background:color-mix(in srgb,#3979c6 9%,var(--card-background-color))}:host .used-target-value.cover .used-target-icon,:host .used-target-value.fan .used-target-icon,:host .used-target-value.media .used-target-icon,:host .used-target-value.select .used-target-icon,:host .used-target-value.numeric .used-target-icon{color:#3979c6}
+:host button,:host select,:host input,:host textarea{font:inherit}
+:host button{min-height:36px;border:1px solid var(--divider-color);border-radius:var(--zp-control-radius);padding:8px 13px;background:var(--secondary-background-color);color:var(--primary-text-color);font-size:13px;font-weight:550;line-height:1.2;cursor:pointer;transition:background .15s,border-color .15s,opacity .15s}
+:host button:hover:not(:disabled){border-color:var(--primary-color);filter:brightness(.98)}
+:host button:focus-visible,:host input:focus-visible,:host select:focus-visible,:host textarea:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+:host button:disabled{opacity:.45;cursor:not-allowed}
+:host button.primary,:host .dialog .primary,:host #save,:host .season-settings button,:host .season-card-toolbar button{background:var(--primary-color);border-color:var(--primary-color);color:var(--text-primary-color,var(--text-light-primary-color,#fff))}
+:host button.danger,:host .danger{color:var(--error-color)!important}
+:host .toolbar,:host .filters{gap:8px;padding:12px var(--zp-space)}
+:host .section{padding:14px var(--zp-space)}
+:host .muted,:host .muted-note{color:var(--secondary-text-color);line-height:1.45}
+:host .dialog{box-sizing:border-box;width:min(700px,calc(100vw - 20px));max-width:700px;max-height:min(92vh,920px);margin:auto;padding:20px;border:1px solid var(--divider-color);border-radius:20px;background:var(--card-background-color);color:var(--primary-text-color);box-shadow:0 18px 60px rgba(0,0,0,.2);overflow:auto}
+:host .dialog::backdrop{background:rgba(10,18,30,.55);backdrop-filter:blur(2px)}
+:host .dialog input:not([type=checkbox]):not([type=radio]),:host .dialog select,:host .dialog textarea{min-height:40px;padding:9px 11px;border:1px solid var(--divider-color);border-radius:10px;background:var(--card-background-color);color:var(--primary-text-color)}
+:host .access-body,:host .season-card-body,:host .used-entities-body{padding:var(--zp-space)}
+:host .access-body section,:host .used-entity{border-color:var(--divider-color)}
+:host .access-heading,:host .season-card-toolbar{gap:8px}
+:host .season-settings,:host .group-selected-section,:host .group-available-section{border:1px solid var(--divider-color);border-radius:var(--zp-radius);background:var(--secondary-background-color)}
+:host .access-row,:host .season-preview-row,:host .season-day-row{border-color:var(--divider-color)}
+@media(max-width:600px){:host .dialog{padding:16px;border-radius:16px}}
+`.replaceAll(':host([', CARD_HOST_SELECTOR+'[').replaceAll(':host', CARD_HOST_SELECTOR);
+let uidCounter = 0;
+const uid = () => {
+  if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+    return window.crypto.randomUUID();
+  }
+  // Fallback for browsers such as older iOS Safari versions.
+  const seed = Date.now().toString(16) + (++uidCounter).toString(16);
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const random = Math.floor(Math.random() * 16);
+    const value = c === 'x' ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  }).replace('xxxxxxxx', seed.slice(-8).padStart(8, '0'));
+};
+class ZeitplanCard extends HTMLElement {
+  static getConfigElement() { return document.createElement('zeitplan-card-editor'); }
+  static getStubConfig() { return {title:'Zeitsteuerung',default_area:''}; }
+  setConfig(config) { this.config = config || {}; this.dataset.cardView = this.config.card_view || 'combined'; this._entityFilter = this.config.entity || '*'; this._statusFilter = '*'; this._typeFilter = '*'; this._areaFilter = '*'; this._floorFilter = '*'; this._loaded = false; }
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._loaded) { this._loaded = true; this._liveSignature = this.liveConditionSignature(); this.refresh(); }
+    else { const signature = this.liveConditionSignature(); if (signature !== this._liveSignature) { this._liveSignature = signature; this.refresh(); } }
+  }
+  connectedCallback() { if (!this._liveRefreshTimer) this._liveRefreshTimer = setInterval(() => { if (this._loaded && this._hass) this.refresh(); }, 60000); }
+  disconnectedCallback() { if (this._liveRefreshTimer) clearInterval(this._liveRefreshTimer); this._liveRefreshTimer = null; }
+  liveConditionSignature() {
+    if (!this._hass) return '';
+    const ids = new Set(['switch.zeitplan_urlaub', 'zone.home']);
+    const visit = node => { if (!node || typeof node !== 'object') return; ['entity_id','zone_entity_id','calendar_entity_id'].forEach(key => { if (typeof node[key] === 'string') ids.add(node[key]); }); (node.children || []).forEach(visit); };
+    (this.data?.schedules || []).forEach(schedule => visit(schedule.condition));
+    return [...ids].sort().map(id => { const state = this._hass.states[id]; return JSON.stringify([id,state?.state,state?.attributes?.latitude,state?.attributes?.longitude]); }).join('|');
+  }
+  captureDisclosureState() {
+    this._disclosureState=this._disclosureState||new Map();
+    this.querySelectorAll('details[data-disclosure-key]').forEach(item=>{
+      this._disclosureState.set(item.dataset.disclosureKey,item.open);
+    });
+  }
+  restoreDisclosureState() {
+    if(!this._disclosureState?.size)return;
+    this.querySelectorAll('details[data-disclosure-key]').forEach(item=>{
+      if(this._disclosureState.has(item.dataset.disclosureKey))item.open=this._disclosureState.get(item.dataset.disclosureKey);
+    });
+  }
+  getCardSize() { return 8; }
+  async ws(message) { return this._hass.callWS(message); }
+  async refresh() {
+    try {
+      this.data = await this.ws({type:'zeitplan/list'});
+      // Never replace the card DOM while an editor/detail dialog or native
+      // entity-picker overlay is in use. HA state updates otherwise dismiss
+      // the native picker on mobile Safari.
+      if (this.querySelector('dialog[open]')) {
+        this._pendingRender = true;
+        return;
+      }
+      this._pendingRender = false;
+      this.render();
+    } catch(e) {
+      if (this.querySelector('dialog[open]')) {
+        this._pendingRender = true;
+        return;
+      }
+      this.innerHTML = '<ha-card><div style="padding:16px">Zeitplan-Integration nicht erreichbar: '+esc(e.message)+'</div></ha-card>';
+    }
+  }
+  sortSchedules(items) {
+    const nextAt=new Map();
+    for(const event of this.data?.upcoming||[]) {
+      const timestamp=Date.parse(event.at);
+      if(!Number.isFinite(timestamp)) continue;
+      const previous=nextAt.get(event.schedule_id);
+      if(previous===undefined||timestamp<previous) nextAt.set(event.schedule_id,timestamp);
+    }
+    return [...(items||[])].sort((a,b)=>{
+      const enabled=Number(!!b.enabled)-Number(!!a.enabled);
+      if(enabled) return enabled;
+      const atA=nextAt.get(a.id)??Number.POSITIVE_INFINITY;
+      const atB=nextAt.get(b.id)??Number.POSITIVE_INFINITY;
+      if(atA!==atB) return atA-atB;
+      return (a.name||'').localeCompare(b.name||'','de');
+    });
+  }
+  stateName(id) { return this._hass.states[id]?.attributes?.friendly_name || id; }
+  entityCategory(id) {
+    const domain=id.split('.')[0];
+    if(domain==='light') return 'light';
+    if(['switch','input_boolean'].includes(domain)) return 'switch';
+    if(['cover'].includes(domain)) return 'cover';
+    if(['climate'].includes(domain)) return 'climate';
+    if(['fan'].includes(domain)) return 'fan';
+    if(['sensor','binary_sensor'].includes(domain)) return 'sensor';
+    if(['media_player'].includes(domain)) return 'media_player';
+    return 'other';
+  }
+  entityOptions(selected='', category='*', advanced=false, areaId='*') {
+    const predefined=this.data?.predefined_entities||[];
+    const allowed=new Set(this.data?.all_entities||[]);
+    return Object.keys(this._hass.states).filter(id=>{
+      const domain=id.split('.')[0];
+      if(['zone','sun','persistent_notification','person','device_tracker'].includes(domain)) return false;
+      if(!allowed.has(id)) return false;
+      if(category!=='*' && this.entityCategory(id)!==category) return false;
+      if(areaId!=='*' && (this.data?.entity_areas||{})[id]!==areaId) return false;
+      return advanced || predefined.includes(id) || id===selected;
+    }).sort().map(id=>'<option value="'+esc(id)+'" '+(id===selected?'selected':'')+'>'+esc(this.stateName(id))+' · '+esc(id)+'</option>').join('');
+  }
+  filterEntitySelect(select, query) {
+    if(!select) return;
+    const term=(query||'').trim().toLocaleLowerCase('de');
+    [...select.options].forEach((option,index)=>{
+      if(index===0&&option.value===''){option.hidden=false;return;}
+      const text=(option.textContent+' '+option.value).toLocaleLowerCase('de');
+      option.hidden=!!term&&!text.includes(term);
+    });
+  }
+  render() {
+    this.captureDisclosureState();
+    if(this.data?.access_configured===false) {
+      this.innerHTML='<ha-card header="'+esc(this.config.title||'Zeitsteuerung')+'"><div style="padding:16px">Für deinen Home-Assistant-Benutzer ist noch kein Berechtigungsprofil eingerichtet. Bitte wende dich an einen Administrator.</div></ha-card>';
+      return;
+    }
+    const schedules=this.data?.schedules||[], hist=[...(this.data?.history||[])].reverse();
+    const safety=this.data?.engine_safety||{};
+    const isAdmin=!!this.data?.access_profile?.admin;
+    const permissions=this.data?.access_profile?.permissions||{};
+    const canCreate=isAdmin||!!permissions.create,canEdit=isAdmin||!!permissions.edit,canDelete=isAdmin||!!permissions.delete,canToggle=isAdmin||!!permissions.toggle;
+    this._accessPermissions={canCreate,canEdit,canDelete,canToggle};
+    const entities=[...new Set(schedules.flatMap(s=>s.targets.map(t=>t.entity_id)))].sort();
+    const selected=this._entityFilter||'*', status=this._statusFilter||'*', type=this._typeFilter||'*', area=this._areaFilter||'*', floor=this._floorFilter||'*', group=this._groupFilter||'*';
+    const matchesTargets=targets=>(targets||[]).some(target=>{const id=target.entity_id||'';const targetType=id.split('.')[0];const targetArea=(this.data?.entity_areas||{})[id]||'__none__';const targetFloor=(this.data?.entity_floors||{})[id]||'__none__';const targetGroups=(this.data?.entity_groups||{})[id]||[];return (selected==='*'||id===selected)&&(type==='*'||targetType===type)&&(area==='*'||targetArea===area)&&(floor==='*'||targetFloor===floor)&&(group==='*'||targetGroups.includes(group));});
+    const filtered=this.sortSchedules(schedules.filter(s=>matchesTargets(s.targets)&&(status==='*'||(status==='active'?s.enabled:!s.enabled))));
+    const active=filtered.filter(s=>s.enabled).length;
+    const textOverview=schedules.map(s=>{const next=(this.data?.upcoming||[]).find(e=>e.schedule_id===s.id);const targets=(s.targets||[]).map(t=>this.stateName(t.entity_id)).join(', ');return '<div class="text-overview-row"><div><b>'+esc(s.name)+'</b><span class="overview-status '+(s.enabled?'enabled':'disabled')+'">'+(s.enabled?'Aktiv':'Deaktiviert')+'</span></div><small>'+(next?'Nächster Termin: '+esc(new Date(next.at).toLocaleString('de-DE')):'Kein kommender Termin in der Vorschau')+' · '+(s.targets||[]).length+' Ziel(e)</small><small>'+esc(targets)+'</small></div>';}).join('')||'<p class="muted">Noch keine Zeitpläne angelegt.</p>';
+    const cardTitle=this.config.title||({calendar:'Kalender',text:'Textübersicht',schedules:'Alle Zeitpläne',upcoming:'Kommende Termine',history:'Ausführungsprotokoll'}[this.config.card_view]||'Zeitsteuerung');
+    const view=this.config.card_view||'combined';
+    const showToolbar=true;
+    const showFilters=['calendar','schedules','combined'].includes(view);
+    const toolbarHtml=showToolbar?'<div class="toolbar">'+(['calendar','schedules','combined'].includes(view)&&canCreate?'<button id="add">'+(view==='calendar'?'＋ Neuer Zeitplan':'＋ Zeitplan')+'</button>':'')+'<button id="reload">↻ Aktualisieren</button></div>':'';
+     const groupsList=this.data?.groups||[],groupFilterHtml=groupsList.length>1?'<label>Gruppe <select id="group"><option value="*">Alle Gruppen</option>'+groupsList.map(item=>'<option value="'+esc(item.id)+'" '+(item.id===group?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select></label>':'';const filtersHtml=showFilters?'<div class="filters"><label>Entität <select id="entity"><option value="*">Alle Entitäten</option>'+entities.map(id=>'<option value="'+esc(id)+'" '+(id===selected?'selected':'')+' >'+esc(this.stateName(id))+'</option>').join('')+'</select></label><label>Status <select id="status"><option value="*">Alle</option><option value="active" '+(status==='active'?'selected':'')+'>Aktiv</option><option value="inactive" '+(status==='inactive'?'selected':'')+'>Deaktiviert</option></select></label><label>Typ <select id="type"><option value="*">Alle Typen</option>'+[...new Set(entities.map(id=>id.split('.')[0]))].sort().map(value=>'<option value="'+esc(value)+'" '+(value===type?'selected':'')+' >'+esc(value)+'</option>').join('')+'</select></label><label>Bereich <select id="area"><option value="*">Alle Bereiche</option><option value="__none__" '+(area==='__none__'?'selected':'')+'>Ohne Bereich</option>'+(this.data?.areas||[]).map(item=>'<option value="'+esc(item.area_id)+'" '+(item.area_id===area?'selected':'')+' >'+esc(item.name)+'</option>').join('')+'</select></label><label>Etage <select id="floor"><option value="*">Alle Etagen</option><option value="__none__" '+(floor==='__none__'?'selected':'')+'>Ohne Etage</option>'+(this.data?.floors||[]).map(item=>'<option value="'+esc(item.floor_id)+'" '+(item.floor_id===floor?'selected':'')+' >'+esc(item.name)+'</option>').join('')+'</select></label>'+groupFilterHtml+'</div>':'';
+    const calendarHtml=view==='calendar'?'<section class="section calendar"><div class="calendar-head"><h3>Kalender</h3><div class="calendar-views"><button data-view="day">Tag</button><button data-view="week">Woche</button><button data-view="month">Monat</button></div></div><div class="calendar-nav"><button id="cal-prev">‹</button><button id="cal-today">Heute</button><strong id="cal-title"></strong><button id="cal-next">›</button></div><div id="calendar-body"></div></section>':'';
+    const contentHtml=view==='calendar'?calendarHtml:view==='text'?'<section class="section text-overview-section"><div class="text-overview-list">'+textOverview+'</div></section>':view==='schedules'?'<section class="section schedule-list-section"><style>.zp-schedule-accordion{display:block;margin:0 0 10px;border:1px solid var(--divider-color);border-radius:12px;background:var(--card-background-color);overflow:hidden}.zp-schedule-accordion>summary{display:flex;align-items:center;gap:9px;padding:13px 14px;cursor:pointer;list-style:none;background:var(--secondary-background-color)}.zp-schedule-accordion>summary::-webkit-details-marker{display:none}.zp-accordion-title{font-weight:650;min-width:0;flex:1;overflow-wrap:anywhere}.zp-accordion-meta{font-size:11px;color:var(--secondary-text-color);white-space:nowrap}.zp-accordion-condition-icons{display:flex;align-items:center;gap:5px;flex-shrink:0}.zp-accordion-condition-icons .zp-condition-badge{display:inline-grid;place-items:center;width:27px;height:27px;padding:0;border-radius:8px;background:var(--card-background-color)}.zp-accordion-condition-icons .zp-condition-badge>span:not([aria-hidden="true"]){display:none}.zp-accordion-chevron{font-size:19px;color:var(--secondary-text-color);transition:transform .15s}.zp-schedule-accordion[open]>summary{border-bottom:1px solid var(--divider-color)}.zp-schedule-accordion[open] .zp-accordion-chevron{transform:rotate(180deg)}.zp-schedule-accordion-content{padding:10px 13px}.zp-schedule-accordion-content>.item{padding:0;border:0}.zp-schedule-accordion-content>.item>.head{display:none}.zp-schedule-accordion-content .muted-note:has(b:first-child){display:none}</style><div class="schedule-list">'+(filtered.length?filtered.map(s=>this.scheduleHtml(s,selected,false,true,true)).join(''):'<p class="muted">Keine Zeitpläne vorhanden.</p>')+'</div></section>':view==='upcoming'?'<section class="section upcoming-section"><div class="upcoming-list">'+((this.data?.upcoming||[]).slice(0,40).map(e=>'<p>'+esc(new Date(e.at).toLocaleString())+' · '+esc(e.name)+' · '+e.targets.length+' Ziel(e)</p>').join('')||'<p class="muted">Keine Termine</p>')+'</div></section>':view==='history'?'<section class="section history-section">'+(isAdmin?'<div class="history-settings"><label>Aufbewahrungsdauer <select id="history-retention"><option value="7" '+(this.data?.history_retention_days===7?'selected':'')+'>7 Tage</option><option value="30" '+(this.data?.history_retention_days===30?'selected':'')+'>30 Tage</option><option value="90" '+(this.data?.history_retention_days===90?'selected':'')+'>90 Tage</option><option value="180" '+(this.data?.history_retention_days===180?'selected':'')+'>180 Tage</option><option value="365" '+(this.data?.history_retention_days===365?'selected':'')+'>365 Tage</option><option value="0" '+(this.data?.history_retention_days===0?'selected':'')+'>Unbegrenzt</option></select></label></div>':'')+(hist.map(h=>'<p><b>'+esc(h.name)+'</b> · '+esc(({created:'Angelegt',updated:'Bearbeitet',deleted:'Gelöscht',executed:'Ausgeführt',error:'Fehler',skipped:'Übersprungen',conflict:'Konflikt',enabled:'Aktiviert',disabled:'Deaktiviert',occurrence_excluded:'Termin ausgenommen',occurrence_included:'Termin aufgenommen',settings_changed:'Einstellung geändert'}[h.status]||h.status))+'<br><small>'+esc(new Date(h.at).toLocaleString())+(h.user_name?' · Benutzer: '+esc(h.user_name):'')+' · '+esc(h.message)+'</small></p>').join('')||'<p class="muted">Noch keine Ereignisse protokolliert.</p>')+'</section>':'<section class="section text-overview-section"><div class="text-overview-list">'+textOverview+'</div></section><section class="section schedule-list-section"><div class="schedule-list">'+(filtered.length?filtered.map(s=>this.scheduleHtml(s,selected)).join(''):'<p class="muted">Keine Zeitpläne vorhanden.</p>')+'</div></section><section class="section upcoming-section"><div class="upcoming-list">'+((this.data?.upcoming||[]).slice(0,40).map(e=>'<p>'+esc(new Date(e.at).toLocaleString())+' · '+esc(e.name)+' · '+e.targets.length+' Ziel(e)</p>').join('')||'Keine Termine')+'</div></section><section class="section history-section">'+hist.map(h=>'<p><b>'+esc(h.name)+'</b> · '+esc(h.status)+'<br><small>'+esc(new Date(h.at).toLocaleString())+' · '+esc(h.message)+'</small></p>').join('')+'</section>';
+    this.innerHTML='<ha-card header="'+esc(cardTitle)+'">'+(safety.paused?'<div class="safety"><b>⚠ Sicherheitsmodus aktiv – Zeitplan-Engine angehalten</b><p>'+esc(safety.reason||'Unbekannter kritischer Fehler')+'</p><small>Seit: '+esc(safety.since||'unbekannt')+' · Fehler: '+esc(safety.last_error||'')+'</small>'+(isAdmin?'<p><button id="safety-resume">Nach Prüfung wiederherstellen</button></p>':'<p class="muted">Bitte einen Administrator um Wiederherstellung bitten.</p>')+'</div>':'')+toolbarHtml+filtersHtml+contentHtml+'<dialog id="dialog" class="dialog"></dialog><dialog id="entityPicker" class="dialog entity-picker-dialog"></dialog><style>'+CARD_STYLES+CARD_DESIGN_SYSTEM+'</style></ha-card>';
+    this.restoreDisclosureState();
+    const mainDialog=this.querySelector('#dialog');
+    if(mainDialog) mainDialog.addEventListener('close',()=>{
+      if(this._pendingRender && !this.querySelector('dialog[open]')) {
+        this._pendingRender=false;
+        this.render();
+      }
+    });
+    const pickerDialog=this.querySelector('#entityPicker');
+    if(pickerDialog) pickerDialog.addEventListener('close',()=>{
+      if(this._pendingRender && !this.querySelector('dialog[open]')) {
+        this._pendingRender=false;
+        this.render();
+      }
+    });
+    if(view==='calendar') { this._calendarDate=this._calendarDate||new Date();this._calendarView=this._calendarView||(window.matchMedia('(min-width: 1000px)').matches?'month':'week');this.renderCalendar(); }
+
+    const reloadButton=this.querySelector('#reload');if(reloadButton)reloadButton.onclick=()=>this.refresh();
+    const safetyResume=this.querySelector('#safety-resume');if(safetyResume)safetyResume.onclick=async()=>{if(confirm('Zeitplan-Engine wirklich wieder starten? Bitte vorher den protokollierten Fehler prüfen.')){try{await this.ws({type:'zeitplan/safety_resume'});await this.refresh();}catch(e){alert('Wiederherstellung fehlgeschlagen: '+e.message);}}};
+    for(const [id,key] of [['entity','_entityFilter'],['status','_statusFilter'],['type','_typeFilter'],['area','_areaFilter'],['floor','_floorFilter'],['group','_groupFilter']]){const control=this.querySelector('#'+id);if(control)control.onchange=e=>{this[key]=e.target.value;this.render();};}
+    const historyRetention=this.querySelector('#history-retention');if(historyRetention)historyRetention.onchange=async e=>{try{await this.ws({type:'zeitplan/history_settings',retention_days:Number(e.target.value)});await this.refresh();}catch(err){alert('Aufbewahrungsdauer konnte nicht gespeichert werden: '+err.message);await this.refresh();}};
+    const addButton=this.querySelector('#add');if(addButton)addButton.onclick=()=>this.openEditor();
+    filtered.forEach(s=>{const el=this.querySelector('[data-id="'+CSS.escape(s.id)+'"]');if(!el)return;
+      const toggle=el.querySelector('.toggle');if(toggle)toggle.onclick=async()=>{await this.ws({type:'zeitplan/toggle',schedule_id:s.id,enabled:!s.enabled});await this.refresh();};
+      const edit=el.querySelector('.edit');if(edit)edit.onclick=()=>this.openEditor(s);
+      const copy=el.querySelector('.copy');if(copy)copy.onclick=()=>{const clone=JSON.parse(JSON.stringify(s));clone.id=uid();clone.name+=' (Kopie)';this.openEditor(clone);};
+      const remove=el.querySelector('.delete');if(remove)remove.onclick=async()=>{if(confirm('Zeitplan wirklich löschen?')){await this.ws({type:'zeitplan/delete',schedule_id:s.id});await this.refresh();}};
+    });
+  }
+  calendarKey(date) { return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0'); }
+  calendarDate(key) { const parts=key.split('-').map(Number);return new Date(parts[0],parts[1]-1,parts[2]); }
+  calendarTitle() { const d=this._calendarDate;if(this._calendarView==='month')return d.toLocaleDateString('de-DE',{month:'long',year:'numeric'});if(this._calendarView==='week'){const s=new Date(d);s.setDate(s.getDate()-((s.getDay()+6)%7));const e=new Date(s);e.setDate(e.getDate()+6);return s.toLocaleDateString('de-DE',{day:'2-digit',month:'short'})+' – '+e.toLocaleDateString('de-DE',{day:'2-digit',month:'short',year:'numeric'});}return d.toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}); }
+  calendarEvents(date) { const key=this.calendarKey(date),status=this._statusFilter||'*';return (this.data?.calendar_events||[]).filter(event=>this.calendarKey(new Date(event.at))===key&&(status==='*'||(status==='active'?event.enabled:!event.enabled))&&(event.targets||[]).some(target=>{const id=target.entity_id||'',type=id.split('.')[0],area=(this.data?.entity_areas||{})[id]||'__none__',floor=(this.data?.entity_floors||{})[id]||'__none__';return (this._entityFilter==='*'||id===this._entityFilter)&&(this._typeFilter==='*'||type===this._typeFilter)&&(this._areaFilter==='*'||area===this._areaFilter)&&(this._floorFilter==='*'||floor===this._floorFilter)&&((this._groupFilter||'*')==='*'||((this.data?.entity_groups||{})[id]||[]).includes(this._groupFilter));})).sort((a,b)=>new Date(a.at)-new Date(b.at)); }
+  executionStatus(event) { const logs=event.execution_log||[];if(!logs.length)return new Date(event.at)<new Date()?'?':'◷';const statuses=logs.map(item=>item.status);if(statuses.includes('error')&&statuses.includes('executed'))return '✓!';if(statuses.includes('error'))return '!';if(statuses.includes('executed'))return '✓';if(statuses.includes('skipped'))return '⊘';return '?'; }
+  calendarConditionClass(event) { if(!event.enabled)return 'disabled';const types=new Set();const walk=node=>{if(!node||typeof node!=='object')return;if(node.type==='home'||node.type==='away')types.add(node.type);if(Array.isArray(node.children))node.children.forEach(walk);};walk(event.condition);if(types.has('home'))return 'presence-home';if(types.has('away'))return 'presence-away';return 'presence-always';}
+  liveConditionClass(event) { const status=event.live_condition?.status;return status==='ok'?'live-ok':status==='blocked'?'live-blocked':status==='disabled'?'live-disabled':'live-unknown'; }
+  liveConditionIcon(event) {
+    const live=event.live_condition;
+    if(!live||live.status==='unknown') return '<span class="cal-live unknown" title="Bedingungen jetzt nicht prüfbar">?</span>';
+    if(live.status==='disabled') return '<span class="cal-live disabled" title="Zeitplan deaktiviert">⏸</span>';
+    return live.ok ? '<span class="cal-live ok" title="Alle Bedingungen sind jetzt erfüllt">✓</span>' : '<span class="cal-live blocked" title="Mindestens eine Bedingung ist jetzt nicht erfüllt">✕</span>';
+  }
+  calendarSunIcon(type) { return type==='sunrise'||type==='sunset'?'☀️':''; }
+  calendarEvent(event) { const sun=this.calendarSunIcon(event.time_type);const offset=event.time_type==='fixed'?'':' ('+(event.offset>0?'+':'')+event.offset+' min)';const time=new Date(event.at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});const status=this.executionStatus(event);const colorClass=this.calendarConditionClass(event);const live=event.deleted?'':this.liveConditionIcon(event);return '<button class="cal-event '+colorClass+(event.excluded?' excluded':'')+'" data-cal-event="'+esc(event.schedule_id)+'" data-cal-event-date="'+esc(this.calendarKey(new Date(event.at)))+'" data-cal-event-at="'+esc(event.at)+'"><b><span class="cal-status" title="Tatsächlicher Ausführungsstatus">'+status+'</span> '+live+(sun?'<span class="cal-sun-time">'+sun+'<span>'+offset.trim()+'</span> <strong>'+time+'</strong></span>':time)+' · '+esc(event.name)+'</b><small>'+esc((event.targets||[]).map(t=>this.stateName(t.entity_id)).join(', '))+(event.deleted?' · Serie gelöscht':event.excluded?' · Ausgenommen':'')+'</small></button>'; }
+  renderCalendar() {
+    const d=new Date(this._calendarDate),today=this.calendarKey(new Date()),view=this._calendarView,body=this.querySelector('#calendar-body');
+    this.querySelector('#cal-title').textContent=this.calendarTitle();
+    this.querySelectorAll('[data-view]').forEach(button=>{button.setAttribute('aria-pressed',String(button.dataset.view===view));button.onclick=()=>{this._calendarView=button.dataset.view;this.renderCalendar();};});
+    this.querySelector('#cal-prev').onclick=()=>this.shiftCalendar(-1);this.querySelector('#cal-next').onclick=()=>this.shiftCalendar(1);this.querySelector('#cal-today').onclick=()=>{this._calendarDate=new Date();this.renderCalendar();};
+    if(view==='day'){const events=this.calendarEvents(d);body.innerHTML=events.length?events.map(e=>this.calendarEvent(e)).join(''):'<p class="muted">Keine Zeitpläne an diesem Tag.</p>';}
+    else if(view==='week'){const start=new Date(d);start.setDate(start.getDate()-((start.getDay()+6)%7));body.innerHTML='<div class="cal-week">'+Array.from({length:7},(_,i)=>{const day=new Date(start);day.setDate(start.getDate()+i);const key=this.calendarKey(day),events=this.calendarEvents(day);return '<div class="cal-week-day '+(key===today?'today':'')+'"><strong><button data-cal-date="'+key+'">'+DAYS[i]+' '+day.getDate()+'.</button></strong>'+(events.length?events.map(e=>this.calendarEvent(e)).join(''):'<span class="muted">–</span>')+'</div>';}).join('')+'</div>';}
+    else {const first=new Date(d.getFullYear(),d.getMonth(),1),offset=(first.getDay()+6)%7,start=new Date(first);start.setDate(1-offset);const labels=DAYS.map(day=>'<div class="cal-month-label">'+day+'</div>').join('');const cells=Array.from({length:42},(_,i)=>{const day=new Date(start);day.setDate(start.getDate()+i);const key=this.calendarKey(day),events=this.calendarEvents(day);return '<div class="cal-month-day '+(day.getMonth()===d.getMonth()?'':'outside')+' '+(key===today?'today':'')+'"><strong><button data-cal-date="'+key+'">'+day.getDate()+'</button></strong><div class="cal-month-events">'+(events.length?events.map(event=>this.calendarEvent(event)).join(''):'<span class="muted">–</span>')+'</div></div>';}).join('');body.innerHTML='<div class="cal-month">'+labels+cells+'</div>';}
+    body.querySelectorAll('[data-cal-date]').forEach(button=>button.onclick=()=>{this._calendarDate=this.calendarDate(button.dataset.calDate);this._calendarView='day';this.renderCalendar();});
+    body.querySelectorAll('[data-cal-event]').forEach(button=>button.onclick=()=>{const event=(this.data?.calendar_events||[]).find(item=>item.schedule_id===button.dataset.calEvent&&item.at===button.dataset.calEventAt);if(!event)return;const past=new Date(event.at)<new Date();const s=(this.data?.schedules||[]).find(item=>item.id===event.schedule_id);if(past)this.openExecutionDetails(event,s);else if(s)this.openDetails(s,button.dataset.calEventDate,button.dataset.calEventAt);});
+  }
+  shiftCalendar(direction) { const d=new Date(this._calendarDate);if(this._calendarView==='month')d.setMonth(d.getMonth()+direction);else if(this._calendarView==='week')d.setDate(d.getDate()+7*direction);else d.setDate(d.getDate()+direction);this._calendarDate=d;this.renderCalendar(); }
+  presenceEntities() {
+    const all=this.data?.location_entities||[];
+    return all.filter(item=>item.entity_id?.startsWith('person.')).slice().sort((a,b)=>(a.name||a.entity_id).localeCompare(b.name||b.entity_id,'de'));
+  }
+  presenceAdvancedEntities() {
+    const all=this.data?.location_entities||[];
+    return all.filter(item=>item.domain==='person'||item.domain==='device_tracker').slice().sort((a,b)=>(a.name||a.entity_id).localeCompare(b.name||b.entity_id,'de'));
+  }
+  presenceAndLeaves(node) {
+    if(!node) return [];
+    if(node.operator==='and') return (node.children||[]).flatMap(child=>this.presenceAndLeaves(child));
+    return [node];
+  }
+  presenceAdvancedInfo(node) {
+    if(!node) return null;
+    const leaves=this.presenceAndLeaves(node).filter(item=>item?.type==='zone');
+    if(!leaves.length||!leaves.every(item=>typeof item.entity_id==='string'&&(typeof item.zone_entity_id==='string'||Array.isArray(item.zone_entity_ids)))) return null;
+    return leaves.map(item=>({entity_id:item.entity_id,zone_entity_ids:Array.isArray(item.zone_entity_ids)?item.zone_entity_ids.slice():(item.zone_entity_id?[item.zone_entity_id]:[]),invert:!!item.invert}));
+  }
+  presenceConditionInfo(node) {
+    if(!node) return null;
+    const groups=this.presenceAndLeaves(node);
+    const presenceGroups=groups.filter(item=>item&&(['home','away'].includes(item.type)||(item.operator==='or'&&(item.children||[]).length>0&&(item.children||[]).every(child=>child&&['home','away'].includes(child.type)&&typeof child.entity_id==='string'))));
+    if(!presenceGroups.length) return null;
+    const types=new Set(presenceGroups.flatMap(item=>item.operator==='or'?(item.children||[]).map(child=>child.type):[item.type]));
+    if(types.size!==1) return null;
+    const type=[...types][0];
+    const ids=[...new Set(presenceGroups.flatMap(item=>item.operator==='or'?(item.children||[]).map(child=>child.entity_id):[item.entity_id]))];
+    if(!ids.length||ids.some(id=>typeof id!=='string')) return null;
+    if(presenceGroups.length===1&&presenceGroups[0].operator==='or') {
+      if(type==='home') return {mode:'any_home',entityIds:ids};
+      return null;
+    }
+    if(type==='home') return {mode:ids.length===1?'any_home':'all_home',entityIds:ids};
+    return {mode:'none_home',entityIds:ids};
+  }
+  findCalendarCondition(node) {
+    if(!node) return null;
+    if(node.type==='calendar') return node;
+    if(node.operator==='and'||node.operator==='or') {
+      for(const child of node.children||[]) { const found=this.findCalendarCondition(child); if(found)return found; }
+    }
+    return null;
+  }
+  removeCalendarCondition(node) {
+    if(!node) return null;
+    if(node.type==='calendar') return null;
+    if(node.operator==='and'||node.operator==='or') {
+      const children=(node.children||[]).map(child=>this.removeCalendarCondition(child)).filter(Boolean);
+      if(!children.length)return null;
+      if(children.length===1)return children[0];
+      return {...node,children};
+    }
+    return node;
+  }
+  findConditionType(node, type) {
+    if(!node) return null;
+    if(node.type===type) return node;
+    if(node.operator==='and'||node.operator==='or') {
+      for(const child of node.children||[]) { const found=this.findConditionType(child,type); if(found)return found; }
+    }
+    return null;
+  }
+  removeConditionTypes(node, types) {
+    if(!node) return null;
+    if(types.includes(node.type)) return null;
+    if(node.operator==='and'||node.operator==='or') {
+      const children=(node.children||[]).map(child=>this.removeConditionTypes(child,types)).filter(Boolean);
+      if(!children.length)return null;
+      if(children.length===1)return children[0];
+      return {...node,children};
+    }
+    return node;
+  }
+  binaryConditionEntities() {
+    return Object.keys(this._hass?.states||{}).filter(id=>['input_boolean','binary_sensor'].includes(id.split('.')[0])).sort().map(entity_id=>({entity_id,name:this.stateName(entity_id)}));
+  }
+  conditionLabel(node) {
+    if(!node) return 'Keine Anwesenheitsbedingung';
+    const info=this.presenceConditionInfo(node);
+    if(info) {
+      const names=info.entityIds.map(id=>this.stateName(id)).join(', ');
+      const label=info.mode==='any_home'?'Mindestens eine ausgewählte Person ist zuhause: ':info.mode==='all_home'?'Alle ausgewählten Personen sind zuhause: ':'Keine ausgewählte Person ist zuhause: ';
+      return label+names;
+    }
+    if(node.operator==='and'||node.operator==='or') return (node.operator==='and'?'Alle folgenden Bedingungen müssen erfüllt sein: ':'Mindestens eine der folgenden Bedingungen muss erfüllt sein: ')+(node.children||[]).map(child=>this.conditionLabel(child)).join('; ');
+    if(node.type==='home'||node.type==='away') return this.stateName(node.entity_id)+' '+(node.type==='home'?'ist zu Hause':'ist abwesend');
+    if(node.type==='zone') { const zones=Array.isArray(node.zone_entity_ids)&&node.zone_entity_ids.length?node.zone_entity_ids:[node.zone_entity_id].filter(Boolean); return this.stateName(node.entity_id)+(node.invert?' befindet sich in keiner dieser Zonen: ':' befindet sich in mindestens einer dieser Zonen: ')+zones.map(id=>this.stateName(id)).join(', '); }
+    if(node.type==='state') return this.stateName(node.entity_id)+' hat den Zustand '+node.state;
+    if(node.type==='calendar') return (node.invert?'Kein ':'')+(node.calendar_match==='title'?'Termin „'+node.calendar_title+'“':'Termin')+' im Kalender '+this.stateName(node.calendar_entity_id)+' (zum Ausführungszeitpunkt)';
+    if(node.type==='vacation') return node.vacation_mode==='outside'?'Nur außerhalb des Urlaubs (zentraler Urlaubsmodus)':'Nur während des Urlaubs (zentraler Urlaubsmodus)';
+    if(node.type==='binary') return this.stateName(node.entity_id)+(node.invert?' darf nicht EIN sein':' muss EIN sein');
+    return 'Erweiterte Bedingung vorhanden';
+  }
+  conditionBadges(schedule) {
+    const types=new Set();
+    const visit=node=>{
+      if(!node||typeof node!=='object') return;
+      if(node.operator==='and'||node.operator==='or') { (node.children||[]).forEach(visit); return; }
+      if(['home','away','zone'].includes(node.type)) types.add('presence');
+      else if(node.type==='vacation') types.add('vacation');
+      else if(node.type==='calendar') types.add('calendar');
+      else if(['state','binary'].includes(node.type)) types.add('external');
+    };
+    visit(schedule?.condition);
+    if(schedule?.season) types.add('season');
+    const badges=[['presence','🏠','Anwesenheit'],['vacation','🧳','Urlaub'],['external','🔗','Externe Entität'],['calendar','📅','Kalender'],['season','🌿','Saison']];
+    return badges.filter(([key])=>types.has(key)).map(([,icon,label])=>'<span class="zp-condition-badge" title="'+label+'" aria-label="'+label+'"><span aria-hidden="true">'+icon+'</span><span>'+label+'</span></span>').join('');
+  }
+  targetValueHtml(target) {
+    const entityId=target.entity_id||'',domain=entityId.split('.')[0],service=target.service||'',data=target.service_data||{};
+    const value=key=>data[key]!==undefined&&data[key]!==null?data[key]:null;
+    let label=target.value_label||service,kind='neutral',icon='◆';
+    if(service.endsWith('.turn_on')){label='EIN';kind='on';icon=domain==='light'?'☀':'●';}
+    else if(service.endsWith('.turn_off')){label='AUS';kind='off';icon='○';}
+    if(domain==='light'&&value('brightness_pct')!==null){label='EIN · Helligkeit '+value('brightness_pct')+' %';kind='light';icon='☀';}
+    if(domain==='climate'){
+      if(service==='climate.set_temperature'&&value('temperature')!==null){label='Solltemperatur '+value('temperature')+' °C';kind='climate';icon='♨';}
+      else if(service==='climate.set_hvac_mode'&&value('hvac_mode')!==null){label='Betriebsart: '+value('hvac_mode');kind='climate';icon='♨';}
+    }
+    if(domain==='cover'){
+      if(service==='cover.open_cover'){label='ÖFFNEN';kind='cover';icon='↥';}
+      else if(service==='cover.close_cover'){label='SCHLIESSEN';kind='off';icon='↧';}
+      else if(service==='cover.stop_cover'){label='STOPP';kind='neutral';icon='Ⅱ';}
+      else if(service==='cover.set_cover_position'&&value('position')!==null){label='Position '+value('position')+' %';kind='cover';icon='↕';}
+    }
+    if(domain==='fan'){
+      if(service==='fan.set_percentage'&&value('percentage')!==null){label='Drehzahl '+value('percentage')+' %';kind='fan';icon='◉';}
+      else if(service==='fan.set_preset_mode'&&value('preset_mode')!==null){label='Modus: '+value('preset_mode');kind='fan';icon='◉';}
+    }
+    if(domain==='media_player'&&service==='media_player.volume_set'&&value('volume_level')!==null){label='Lautstärke '+Math.round(Number(value('volume_level'))*100)+' %';kind='media';icon='♪';}
+    if(domain==='lock'){
+      if(service==='lock.lock'){label='VERRIEGELT';kind='on';icon='🔒';}
+      else if(service==='lock.unlock'){label='ENTRIEGELT';kind='off';icon='🔓';}
+    }
+    if(['number','input_number'].includes(domain)&&value('value')!==null){label='Sollwert '+value('value');kind='numeric';icon='↗';}
+    if(['select','input_select'].includes(domain)&&value('option')!==null){label='Auswahl: '+value('option');kind='select';icon='◆';}
+    if(domain==='input_text'&&value('value')!==null){label='Text: '+value('value');kind='select';icon='✎';}
+    return '<div class="used-target-value '+kind+'"><span class="used-target-icon" aria-hidden="true">'+icon+'</span><span class="used-target-copy"><small>'+esc(this.stateName(entityId))+'</small><b>'+esc(label)+'</b></span></div>';
+  }
+  liveConditionHtml(schedule) {
+    if(!schedule?.condition&&!schedule?.season) return '';
+    const events=(this.data?.calendar_events||[])
+      .filter(item=>item.schedule_id===schedule.id&&!item.deleted&&item.at&&Number.isFinite(new Date(item.at).getTime()))
+      .sort((a,b)=>new Date(a.at)-new Date(b.at));
+    const now=Date.now();
+    const event=events.find(item=>new Date(item.at).getTime()>=now)||events[events.length-1];
+    const live=event?.live_condition;
+    const status=live?.status==='disabled'?'⏸ Zeitplan deaktiviert'
+      :live?.status==='unknown'?'? Aktuelle Prüfung nicht möglich'
+      :live?.ok===true?'✓ Alle Bedingungen aktuell erfüllt'
+      :live?'✕ Bedingungen aktuell nicht erfüllt'
+      :'? Noch keine Terminprüfung verfügbar';
+    const rows=(live?.details||[]).map(item=>'<div class="live-condition-row '+(item.ok?'is-ok':'is-failed')+'"><span class="live-condition-icon" aria-hidden="true">'+(item.ok?'✓':'✕')+'</span><span class="live-condition-label">'+esc(item.label)+'</span></div>').join('');
+    const timing=event?.at?' <span class="muted-note">· Prüfung für '+esc(new Date(event.at).toLocaleString('de-DE'))+'</span>':'';
+    return '<section class="live-condition"><p><b>'+status+'</b>'+timing+'</p>'+(rows||'<p class="muted-note">Für diesen Zeitplan liegen noch keine einzelnen Prüfergebnisse vor.</p>')+'</section>';
+  }
+  scheduleHtml(s,filter='*',showDetails=false,showLiveCondition=false,accordion=false) {
+    const targets=(s.targets||[]).filter(t=>filter==='*'||t.entity_id===filter);
+    const p=this._accessPermissions||{};
+    const actions=(p.canToggle?'<button class="toggle">'+(s.enabled?'Deaktivieren':'Aktivieren')+'</button>':'')+(p.canEdit?'<button class="edit">Bearbeiten</button>':'')+(p.canCreate?'<button class="copy">Kopieren</button>':'')+(p.canDelete?'<button class="delete danger">Löschen</button>':'');
+    const weekdayIndexes=Array.isArray(s.weekdays)?s.weekdays:[];
+    const repeatLabel='Alle '+(s.interval_weeks||1)+' Woche(n)';
+    const weekdayHtml=s.repeat_type==='once'
+      ? '<div class="zp-weekdays zp-once"><span class="zp-once-date">▣ '+esc(s.start_date||'Datum offen')+'</span></div>'
+      : '<div class="zp-weekdays">'+DAYS.map((day,index)=>'<span class="zp-weekday'+(weekdayIndexes.includes(index)?' active':'')+'">'+day+'</span>').join('')+'</div><span class="zp-repeat-label">'+esc(repeatLabel)+'</span>';
+    const validity='Gültig: ab '+(s.start_date||'—')+(s.end_date?' bis '+s.end_date:' · ohne Enddatum');
+    const season=s.season;
+    const anchorName=id=>(this.data?.season_days||[]).find(day=>day.id===id)?.name||id;
+    const seasonText=season?((season.start_anchor==='fixed'?(season.start_date||'01-01').split('-').reverse().join('.') : anchorName(season.start_anchor))+(Number(season.start_offset_days||0)?' '+(season.start_offset_days>0?'+':'')+season.start_offset_days+' Tage':'')+' bis '+(season.end_anchor==='fixed'?(season.end_date||'12-31').split('-').reverse().join('.') : anchorName(season.end_anchor))+(Number(season.end_offset_days||0)?' '+(season.end_offset_days>0?'+':'')+season.end_offset_days+' Tage':'')+(season.invert?' · außerhalb des Zeitraums':' · innerhalb des Zeitraums')):'';
+    const timeIcon=s.time_type==='fixed'?'◷':s.time_type==='sunset'?'☾':'☀';
+    const timeLabel=s.time_type==='fixed'?'Uhrzeit':s.time_type==='sunset'?'Sonnenuntergang':'Sonnenaufgang';
+    const timeValue=s.time_type==='fixed'?(s.time||'—'):(timeLabel+' '+(Number(s.offset)>0?'+':'')+(s.offset||0)+' Min.');
+    const condition=s.condition?this.conditionLabel(s.condition):'Keine zusätzlichen Bedingungen';
+    const conditionBadges=this.conditionBadges(s);
+    const otherTargets=showDetails?(s.targets||[]).filter(t=>t.entity_id!==filter):[];
+    const otherTargetsHtml=otherTargets.length?'<details class="used-other-targets"><summary><span>'+otherTargets.length+' weitere Entitäten</span><span class="used-other-chevron" aria-hidden="true">⌄</span></summary><div class="used-other-targets-list">'+otherTargets.map(t=>this.targetValueHtml(t)).join('')+'</div></details>':'';
+    const content='<section class="item" data-id="'+esc(s.id)+'"><div class="head"><span class="name">'+esc(s.name)+'</span><span class="muted">'+(s.enabled?'● Aktiv':'○ Deaktiviert')+'</span></div><div class="zp-schedule-meta"><div class="zp-schedule-time"><span class="zp-time-icon" aria-hidden="true">'+timeIcon+'</span><span class="zp-time-copy"><small>'+esc(timeLabel)+'</small><b>'+esc(timeValue)+'</b></span></div><div class="zp-schedule-repeat">'+weekdayHtml+'</div></div>'+(showDetails?'<div class="used-target-slot">'+targets.map(t=>this.targetValueHtml(t)).join('')+'</div>':'')+otherTargetsHtml+'<div class="muted">'+esc(validity)+'</div><div class="targets">'+targets.map(t=>'<div class="target">'+this.targetValueHtml(t)+'</div>').join('')+'</div><div class="zp-condition-block">'+(conditionBadges?'<div class="zp-condition-icons">'+conditionBadges+'</div>':'')+(showLiveCondition?this.liveConditionHtml(s):'<div class="muted-note"><b>Bedingungen:</b> '+esc(condition)+'</div>')+'</div>'+(seasonText?'<div class="muted-note"><b>Saison / Zeitraum:</b> '+esc(seasonText)+'</div>':'')+'<div class="muted-note">'+(s.targets.length>1?'Gemeinsamer Zeitplan · '+s.targets.length+' Entitäten':'Einzelne Zielentität')+'</div>'+(actions?'<div class="actions">'+actions+'</div>':'')+'</section>';
+    if(!accordion) return content;
+    const iconBadges=conditionBadges?'<span class="zp-accordion-condition-icons">'+conditionBadges+'</span>':'';
+    return '<details class="zp-schedule-accordion" data-disclosure-key="schedule:'+esc(s.id)+'"><summary><span class="zp-accordion-title">'+esc(s.name)+'</span><span class="zp-accordion-meta">'+(s.enabled?'● Aktiv':'○ Deaktiviert')+'</span>'+iconBadges+'<span class="zp-accordion-chevron" aria-hidden="true">⌄</span></summary><div class="zp-schedule-accordion-content">'+content+'</div></details>'
+  }
+  openExecutionDetails(event, schedule) {
+    const d=this.querySelector('#dialog');
+    const date=this.calendarDate(this.calendarKey(new Date(event.at)));
+    const dateLabel=date.toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+    const status=this.executionStatus(event);
+    const statusLabel=status==='✓'?'Ausgeführt':status==='⊘'?'Übersprungen':status==='!'?'Fehler':status==='✓!'?'Teilweise ausgeführt':'Nicht protokolliert';
+    const logs=event.execution_log||[];
+    const rows=logs.map(item=>{const icon=item.status==='executed'?'✓':item.status==='error'?'!':'⊘';const label=item.status==='executed'?'Erfolgreich':item.status==='error'?'Fehler':'Übersprungen';return '<div class="execution-row"><b>'+icon+' '+label+'</b><small>'+esc(item.message||'Keine Details')+'</small></div>';}).join('');
+    const executedAt=logs.length?logs.map(item=>new Date(item.at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})).filter((v,i,a)=>a.indexOf(v)===i).join(', '):'';
+    d.innerHTML='<div class="detail-head"><div><h3>'+esc(event.name)+'</h3><span class="muted">'+(event.deleted?'Serie gelöscht':'Ausführungsprotokoll')+'</span></div><button id="detail-close" aria-label="Schließen">✕</button></div><div class="detail-info"><p><b>Vergangener Termin</b><br>'+esc(dateLabel)+' · '+esc(new Date(event.at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}))+'</p><p><b>Ausführungsstatus</b><br><strong class="execution-status">'+status+' '+statusLabel+'</strong></p>'+(executedAt?'<p><b>Protokollzeitpunkt</b><br>'+esc(executedAt)+'</p>':'')+'<b>Ergebnisse</b>'+(rows||'<p class="muted">Für diesen Termin liegt kein Ausführungsnachweis im Protokoll vor.</p>')+'</div><div class="actions detail-actions">'+(schedule?'<button id="detail-open-schedule">Zeitplanübersicht öffnen</button>':'<span class="muted">Die zugehörige Zeitplanserie wurde gelöscht.</span>')+'</div>';
+    if(!d.open)d.showModal();
+    d.querySelector('#detail-close').onclick=()=>d.close();
+    const open=schedule?d.querySelector('#detail-open-schedule'):null;
+    if(open)open.onclick=()=>{d.close();this.openDetails(schedule,this.calendarKey(new Date(event.at)),event.at);};
+  }
+  openDetails(schedule, occurrenceDate, occurrenceAt=null) {
+    const d=this.querySelector('#dialog');
+    const date=this.calendarDate(occurrenceDate);
+    const excluded=(schedule.excluded_dates||[]).includes(occurrenceDate);
+    const occurrenceTime=occurrenceAt?new Date(occurrenceAt).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'';
+    const sun=schedule.time_type==='sunrise'?'🌅 ':schedule.time_type==='sunset'?'🌇 ':'';
+    const dateLabel=date.toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+    const offset=schedule.time_type==='fixed'?'':' ('+(schedule.offset>0?'+':'')+schedule.offset+' min)';
+    const timeLabel=schedule.time_type==='fixed'?schedule.time:sun+(occurrenceTime||(schedule.time_type==='sunrise'?'Sonnenaufgang':'Sonnenuntergang'))+offset;
+    const weekdays=DAYS.filter((day,index)=>(schedule.weekdays||[]).includes(index)).join(', ');
+     const repeatLabel=schedule.repeat_type==='once'?'Einmalig am '+(schedule.start_date||occurrenceDate):weekdays+' · alle '+(schedule.interval_weeks||1)+' Woche(n)';
+    const targets=schedule.targets.map(target=>'<div class="target"><span>'+esc(this.stateName(target.entity_id))+'</span><b>'+esc(target.value_label||target.service)+'</b></div>').join('');
+    const liveEvent=(this.data?.calendar_events||[]).find(item=>item.schedule_id===schedule.id&&!item.deleted&&(!occurrenceAt||item.at===occurrenceAt));
+    const live=liveEvent?.live_condition;
+    const liveRows=(live?.details||[]).map(item=>'<div class="live-condition-row '+(item.ok?'is-ok':'is-failed')+'"><span class="live-condition-icon" aria-hidden="true">'+(item.ok?'✓':'✕')+'</span><span class="live-condition-label">'+esc(item.label)+'</span></div>').join('');
+    const liveLabel=live?.status==='disabled'?'⏸ Zeitplan deaktiviert':live?.status==='unknown'?'? Aktuelle Prüfung nicht möglich':live?.ok?'✓ Alle erfüllt':'✕ Nicht erfüllt';
+    const liveSection='<section class="live-condition"><p><strong>'+liveLabel+'</strong></p>'+(liveRows||'<p class="muted">Keine Detailinformationen verfügbar.</p>')+'<p class="muted-note">Vorschau für den Zeitpunkt dieses Kalendereintrags. Die Prüfung löst keine Aktion aus; Anwesenheit und externe Zustände werden mit ihrem aktuellen Zustand bewertet.</p><button id="detail-live-refresh">Jetzt neu prüfen</button></section>';
+    const p=this._accessPermissions||{};
+    const detailActions=(p.canToggle?'<button id="detail-toggle">'+(schedule.enabled?'Deaktivieren':'Aktivieren')+'</button>':'')+(p.canCreate?'<button id="detail-copy">Kopieren</button>':'')+(p.canEdit?'<button id="detail-edit">Bearbeiten</button>':'');
+    const detailChanges=(p.canEdit?(excluded?'<button id="detail-restore-day">Diesen Tag wieder aufnehmen</button>':'<button id="detail-delete-day" class="danger">Diesen Tag löschen</button>'):'')+(p.canDelete?'<button id="detail-delete-series" class="danger">Ganze Serie löschen</button>':'');
+    d.innerHTML='<div class="detail-head"><div><h3>'+esc(schedule.name)+'</h3><span class="muted">'+(schedule.enabled?'● Aktiv':'○ Deaktiviert')+'</span></div><button id="detail-close" aria-label="Schließen">✕</button></div><div class="detail-info"><p><b>Dieser Termin</b><br>'+esc(dateLabel)+' · '+esc(timeLabel)+(excluded?' · <b>Ausgenommen</b>':'')+'</p><p><b>Wiederholung</b><br>'+esc(weekdays)+' · alle '+schedule.interval_weeks+' Woche(n)</p><p><b>Gültigkeit</b><br>Ab '+esc(schedule.start_date)+(schedule.end_date?' bis '+esc(schedule.end_date):' · ohne Enddatum')+'</p><b>Zielaktionen</b><div class="targets">'+targets+'</div>'+liveSection+'</div>'+(detailActions?'<div class="actions detail-actions">'+detailActions+'</div>':'')+(detailChanges?'<div class="detail-delete">'+detailChanges+'</div>':'')+(p.canEdit?'':'<p class="muted-note">Du hast für diesen Zeitplan nur Leserechte.</p>')+'<p class="muted-note">'+(excluded?'Dieser Termin ist ausgenommen. Du kannst ihn wieder in die Serie aufnehmen.':'„Diesen Tag löschen“ lässt alle anderen Wiederholungen unverändert.')+'</p>';
+    if(!d.open)d.showModal();
+    d.querySelector('#detail-close').onclick=()=>d.close();
+    const liveRefresh=d.querySelector('#detail-live-refresh');if(liveRefresh)liveRefresh.onclick=async()=>{try{await this.refresh();this.openDetails(schedule,occurrenceDate,occurrenceAt);}catch(e){alert('Bedingungsprüfung fehlgeschlagen: '+e.message);}};
+    const detailToggle=d.querySelector('#detail-toggle');if(detailToggle)detailToggle.onclick=async()=>{try{await this.ws({type:'zeitplan/toggle',schedule_id:schedule.id,enabled:!schedule.enabled});d.close();await this.refresh();}catch(e){alert('Statusänderung fehlgeschlagen: '+e.message);}};
+    const detailCopy=d.querySelector('#detail-copy');if(detailCopy)detailCopy.onclick=()=>{const copy=JSON.parse(JSON.stringify(schedule));copy.id=uid();copy.name+=' (Kopie)';d.close();this.openEditor(copy);};
+    const detailEdit=d.querySelector('#detail-edit');if(detailEdit)detailEdit.onclick=()=>{d.close();this.openEditor(schedule);};
+    const deleteDay=d.querySelector('#detail-delete-day');if(deleteDay)deleteDay.onclick=async()=>{if(!confirm('Nur den Termin am '+dateLabel+' aus dieser Serie entfernen? Alle anderen Termine bleiben bestehen.'))return;try{await this.ws({type:'zeitplan/exclude_occurrence',schedule_id:schedule.id,date:occurrenceDate});d.close();await this.refresh();}catch(e){alert('Einzeltermin konnte nicht entfernt werden: '+e.message);}};
+    const restoreDay=d.querySelector('#detail-restore-day');if(restoreDay)restoreDay.onclick=async()=>{try{await this.ws({type:'zeitplan/include_occurrence',schedule_id:schedule.id,date:occurrenceDate});d.close();await this.refresh();}catch(e){alert('Termin konnte nicht wieder aufgenommen werden: '+e.message);}};
+    const deleteSeries=d.querySelector('#detail-delete-series');if(deleteSeries)deleteSeries.onclick=async()=>{if(!confirm('Die gesamte Zeitplan-Serie „'+schedule.name+'“ einschließlich aller zukünftigen Termine löschen?'))return;try{await this.ws({type:'zeitplan/delete',schedule_id:schedule.id});d.close();await this.refresh();}catch(e){alert('Zeitplan konnte nicht gelöscht werden: '+e.message);}};
+  }
+  openSeasonDays(editing) {
+    const d=this.querySelector("#dialog");
+    const settings=this.data?.season_settings||{christian_enabled:true,islamic_enabled:false,german_enabled:false};
+    const days=(this.data?.season_days||[]).filter(item=>
+      item.calendar==="custom"||
+      (item.calendar==="christian"&&settings.christian_enabled)||
+      (item.calendar==="islamic"&&settings.islamic_enabled)||
+      (item.calendar==="german"&&settings.german_enabled)
+    );
+    const weekdays=["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"];
+    const monthOptions=Array.from({length:12},(_,i)=>`<option value="${i+1}">${new Date(2024,i,1).toLocaleDateString("de-DE",{month:"long"})}</option>`).join("");
+    const hijriMonths=["Muharram","Safar","Rabi al-awwal","Rabi al-thani","Dschumada al-ula","Dschumada al-akhira","Radschab","Schaʿban","Ramadan","Schawwal","Dhu l-qaʿda","Dhu l-hiddscha"];
+    const list=days.map(item=>`<div class="season-day-row"><span><b>${esc(item.name)}</b><small>${esc(item.calendar||"christian")} · ${esc(item.kind.replaceAll("_"," "))}</small></span><span>${item.protected?'<small>Geschützt</small>':`<button type="button" data-season-edit="${esc(item.id)}">Bearbeiten</button><button type="button" data-season-delete="${esc(item.id)}">Löschen</button>`}</span></div>`).join("");
+    d.innerHTML=`<div class="editor-title"><div><h3>Saisonale Tage</h3><p class="muted-note">Zentrale Kalenderregeln für alle Zeitpläne.</p></div><button id="season-close" type="button">✕</button></div><div class="season-day-list">${list}</div><hr><h4 id="season-form-title">Neuen Tag anlegen</h4><div class="grid"><div><label>Name</label><input id="sd-name" maxlength="80" placeholder="z. B. Betriebsferienbeginn"></div><div><label>Kalender</label><select id="sd-calendar"><option value="custom">Eigener Tag</option><option value="christian">Christlicher Kalender</option><option value="islamic">Islamischer Kalender</option><option value="german">Deutsche Feiertage</option></select></div><div><label>Berechnungsart</label><select id="sd-kind"><option value="easter_offset">Bezug auf Ostersonntag</option><option value="advent_offset">Bezug auf 1. Advent</option><option value="fixed">Festes Datum (jährlich)</option><option value="weekday_nth">Wochentag im Monat</option><option value="weekday_before">Wochentag vor einem Datum</option><option value="hijri_date">Islamisches Datum</option></select></div></div><div id="sd-fields"></div><div class="actions"><button id="sd-save" type="button">Saisonalen Tag speichern</button><button id="sd-reset" type="button" class="secondary-action">Neuer Eintrag</button></div>`;
+    let current=null;
+    const fields=d.querySelector("#sd-fields");
+    const renderFields=()=>{
+      const kind=d.querySelector("#sd-kind").value;
+      const calendar=d.querySelector("#sd-calendar");
+      if(kind==="hijri_date"){calendar.value="islamic";calendar.disabled=true;}else{calendar.disabled=false;}
+      if(kind==="easter_offset"||kind==="advent_offset")fields.innerHTML=`<label>Tagesoffset</label><input id="sd-offset" type="number" min="-366" max="366" step="1" value="${current?.offset??0}"><p class="muted-note">Negativ = davor, positiv = danach.</p>`;
+      else if(kind==="hijri_date")fields.innerHTML=`<div class="grid"><div><label>Islamischer Monat</label><select id="sd-hijri-month">${hijriMonths.map((x,i)=>`<option value="${i+1}">${i+1} – ${x}</option>`).join("")}</select></div><div><label>Tag im Monat</label><input id="sd-hijri-day" type="number" min="1" max="30" value="${current?.hijri_day??1}"></div></div><p class="muted-note">Der islamische Monat kann 29 oder 30 Tage haben. Die Berechnung richtet sich nach der gewählten Kalenderkonvention.</p>`;
+      else if(kind==="fixed")fields.innerHTML=`<div class="grid"><div><label>Monat</label><select id="sd-month">${monthOptions}</select></div><div><label>Tag</label><input id="sd-day" type="number" min="1" max="31" value="${current?.day??1}"></div></div>`;
+      else if(kind==="weekday_nth")fields.innerHTML=`<div class="grid"><div><label>Monat</label><select id="sd-month">${monthOptions}</select></div><div><label>Wochentag</label><select id="sd-weekday">${weekdays.map((x,i)=>`<option value="${i}">${x}</option>`).join("")}</select></div><div><label>Vorkommen</label><select id="sd-occurrence"><option value="1">Erster</option><option value="2">Zweiter</option><option value="3">Dritter</option><option value="4">Vierter</option><option value="5">Fünfter</option><option value="-1">Letzter</option></select></div></div>`;
+      else fields.innerHTML=`<div class="grid"><div><label>Monat</label><select id="sd-month">${monthOptions}</select></div><div><label>Stichtag im Monat</label><input id="sd-day" type="number" min="1" max="31" value="${current?.day??23}"></div><div><label>Wochentag davor</label><select id="sd-weekday">${weekdays.map((x,i)=>`<option value="${i}">${x}</option>`).join("")}</select></div></div>`;
+      if(current){if(d.querySelector("#sd-month"))d.querySelector("#sd-month").value=current.month||1;if(d.querySelector("#sd-day"))d.querySelector("#sd-day").value=current.day||1;if(d.querySelector("#sd-weekday"))d.querySelector("#sd-weekday").value=current.weekday??0;if(d.querySelector("#sd-occurrence"))d.querySelector("#sd-occurrence").value=current.occurrence||1;if(d.querySelector("#sd-hijri-month"))d.querySelector("#sd-hijri-month").value=current.hijri_month||1;}
+    };
+    const reset=()=>{current=null;d.querySelector("#sd-name").value="";d.querySelector("#sd-calendar").value="custom";d.querySelector("#sd-kind").value="easter_offset";d.querySelector("#season-form-title").textContent="Neuen Tag anlegen";renderFields();};
+    const load=item=>{current=item;d.querySelector("#sd-name").value=item.name;d.querySelector("#sd-calendar").value=item.calendar||"christian";d.querySelector("#sd-kind").value=item.kind;d.querySelector("#season-form-title").textContent="Saisonalen Tag bearbeiten";renderFields();};
+    d.querySelector("#sd-kind").onchange=renderFields;renderFields();
+    d.querySelector("#season-close").onclick=()=>d.close();d.querySelector("#sd-reset").onclick=reset;
+    d.querySelectorAll("[data-season-edit]").forEach(b=>b.onclick=()=>load(days.find(x=>x.id===b.dataset.seasonEdit)));
+    d.querySelectorAll("[data-season-delete]").forEach(b=>b.onclick=async()=>{const item=days.find(x=>x.id===b.dataset.seasonDelete);if(!item||!confirm(`„${item.name}“ wirklich löschen?`))return;try{await this.ws({type:"zeitplan/season_day_delete",season_day_id:item.id});await this.refresh();this.openSeasonDays();}catch(e){alert("Löschen fehlgeschlagen: "+e.message);}});
+    d.querySelector("#sd-save").onclick=async()=>{try{
+      const name=d.querySelector("#sd-name").value.trim();if(!name)throw new Error("Bitte einen Namen eingeben.");
+      const kind=d.querySelector("#sd-kind").value;let slug="custom_"+(name.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,40)||"saison_tag");
+      if(!current&&(this.data?.season_days||[]).some(x=>x.id===slug)){let n=2;while((this.data?.season_days||[]).some(x=>x.id===slug+"_"+n))n++;slug=slug+"_"+n;}
+      const item={id:current?.id||slug,name,kind,calendar:kind==="hijri_date"?"islamic":d.querySelector("#sd-calendar").value};
+      if(kind==="easter_offset"||kind==="advent_offset")item.offset=Number(d.querySelector("#sd-offset").value||0);
+      else if(kind==="hijri_date"){item.hijri_month=Number(d.querySelector("#sd-hijri-month").value);item.hijri_day=Number(d.querySelector("#sd-hijri-day").value);}
+      else{item.month=Number(d.querySelector("#sd-month").value);if(kind==="fixed"||kind==="weekday_before")item.day=Number(d.querySelector("#sd-day").value);if(kind==="weekday_nth"||kind==="weekday_before")item.weekday=Number(d.querySelector("#sd-weekday").value);if(kind==="weekday_nth")item.occurrence=Number(d.querySelector("#sd-occurrence").value);}
+      await this.ws({type:"zeitplan/season_day_save",item});await this.refresh();this.openSeasonDays();
+    }catch(e){alert("Speichern fehlgeschlagen: "+e.message);}};
+    if(!d.open)d.showModal();
+  }
+  seasonAnchorOptions(selected) {
+    const days=this.data?.season_days||[];
+    const settings=this.data?.season_settings||{christian_enabled:true,islamic_enabled:false,german_enabled:false};
+    const options=days.filter(item=>item.calendar==='custom'||(item.calendar==='christian'&&settings.christian_enabled)||(item.calendar==='islamic'&&settings.islamic_enabled)||(item.calendar==='german'&&settings.german_enabled)||item.id===selected);
+    return '<option value="fixed" '+(selected==='fixed'?'selected':'')+'>Festes Datum (jährlich)</option>'+options.map(item=>{const enabled=item.calendar==='custom'||(item.calendar==='christian'&&settings.christian_enabled)||(item.calendar==='islamic'&&settings.islamic_enabled)||(item.calendar==='german'&&settings.german_enabled);return '<option value="'+esc(item.id)+'" '+(selected===item.id?'selected':'')+'>'+esc(item.name)+(!enabled?' · Kalender deaktiviert':'')+'</option>';}).join('');
+  }
+  openEditor(existing) {
+    const defaultEntity=this.config.entity||'', domain=defaultEntity.split('.')[0];
+    const defaultService=({cover:'cover.set_cover_position',light:'light.turn_on',climate:'climate.set_temperature',switch:'switch.turn_on',fan:'fan.set_percentage',number:'number.set_value',input_number:'input_number.set_value'}[domain]||'homeassistant.turn_on');
+    const s=existing?JSON.parse(JSON.stringify(existing)):{id:uid(),name:defaultEntity?this.stateName(defaultEntity):'',enabled:true,targets:defaultEntity?[{entity_id:defaultEntity,service:defaultService,service_data:{},value_label:defaultService}]:[],time_type:'fixed',time:'07:00',offset:0,interval_weeks:1,weekdays:[0,1,2,3,4],start_date:new Date().toLocaleDateString('en-CA'),end_date:null,entity_enabled:{},condition:null};
+    this._editorFilter='*';this._editorAdvanced=false;
+    const d=this.querySelector('#dialog');
+    const days=s.weekdays||[0,1,2,3,4];
+    const repeatType=s.repeat_type==='once'?'once':'weekly';
+     const selectedInterval=Math.max(1,Math.min(52,Number(s.interval_weeks)||1));
+     const intervalOptions=Array.from({length:52},(_,i)=>'<option value="'+(i+1)+'" '+(selectedInterval===i+1?'selected':'')+'>'+(i===0?'Jede Woche':'Alle '+(i+1)+' Wochen')+'</option>').join('');
+    d.innerHTML='<div class="editor-title"><div><h3>'+(existing?'Zeitplan bearbeiten':'Neuen Zeitplan erstellen')+'</h3><p class="muted-note">In wenigen Schritten eingerichtet</p></div><button id="cancel" type="button" aria-label="Schließen">✕</button></div>'+
+      '<section class="editor-section"><h4>1. Wann?</h4><div class="grid"><div><label>Auslöser</label><select id="type"><option value="fixed">Zu einer Uhrzeit</option><option value="sunrise">Bei Sonnenaufgang</option><option value="sunset">Bei Sonnenuntergang</option></select></div><div id="fixedTimeField"><label>Uhrzeit</label><input id="time" type="time" value="'+esc(s.time)+'"></div></div><div id="sunOffsetField"><label>Wie viel früher oder später?</label><div class="offset-control"><input id="offset" type="number" min="-120" max="120" step="5" value="'+(s.offset||0)+'"><span>Minuten (−120 bis +120)</span></div></div></section>'+
+      '<section class="editor-section"><h4>2. Was soll passieren?</h4><div id="targets">'+s.targets.map(t=>this.targetEditor(t)).join('')+'</div><button id="addTarget" type="button" class="secondary-action add-target-below">＋ Aktion hinzufügen</button></section>'+
+
+       '<section class="editor-section"><h4>3. Ausführungstage</h4><div class="repeat-presets"><label><input type="radio" name="repeat" value="weekly" '+(repeatType==='weekly'?'checked':'')+'> An ausgewählten Tagen</label><label><input type="radio" name="repeat" value="once" '+(repeatType==='once'?'checked':'')+'> Einmalig</label></div><div id="customDays" class="checks">'+DAYS.map((x,i)=>'<label><input type="checkbox" data-day="'+i+'" '+(days.includes(i)?'checked':'')+'>'+x+'</label>').join('')+'</div><div id="intervalWeeksField"><label>Wiederholung</label><select id="intervalWeeks">'+intervalOptions+'</select></div><div id="onceDateField"><label>Ausführen am</label><input id="onceDate" type="date" value="'+esc(s.start_date)+'"></div><div id="recurringValidityFields" class="grid"><div><label>Gültig ab</label><input id="start" type="date" value="'+esc(s.start_date)+'"></div><div><label>Endet am (optional)</label><input id="end" type="date" value="'+esc(s.end_date||'')+'"></div></div></section>'+
+       '<section class="editor-section"><h4>4. Bezeichnung</h4><label>Name des Zeitplans</label><input id="name" value="'+esc(s.name)+'"></section>'+       '<details class="advanced-conditions" '+(s.condition||s.season?'open':'')+'><summary><h4>Erweiterte Bedingungen</h4></summary>'+       '<section class="editor-section"><h4>🏠 5. Anwesenheit</h4><label class="advanced-check"><input id="presenceEnabled" type="checkbox"> Anwesenheitsbedingung berücksichtigen</label><div id="presenceFields"><p class="muted-note">Wird zum Ausführungszeitpunkt geprüft. Ist die Bedingung nicht erfüllt oder der Standort unbekannt, wird die Aktion übersprungen.</p><label>Ausführen, wenn</label><select id="presenceMode"><option value="none">Unabhängig von der Anwesenheit</option><option value="any_home">Mindestens eine ausgewählte Person zuhause ist</option><option value="all_home">Alle ausgewählten Personen zuhause sind</option><option value="none_home">Keine ausgewählte Person zuhause ist</option><option value="advanced">Erweiterte Anwesenheit / Abwesenheit</option>'+'</select><div id="presencePeople"><label>Welche Personen?</label><input id="presenceSearch" type="search" placeholder="Person suchen"><div id="presencePersonList" class="presence-person-list"></div><p class="muted-note">Es werden ausschließlich HA-Personen angeboten.</p></div><div id="presenceAdvanced" hidden><label>Individuelle Personen- und Gerätebedingungen</label><div id="presenceAdvancedRows"></div><button id="addPresenceRow" type="button" class="secondary-action">＋ Bedingung hinzufügen</button><p class="muted-note">Alle Zeilen müssen erfüllt sein (UND). Personen verwenden den von Home Assistant berechneten Zustand; Geräte-Tracker werden direkt ausgewertet.</p></div></div></section>'+
+       '<section class="editor-section"><h4>🧳 6. Urlaub</h4><label>Urlaubsbedingung</label><select id="vacationMode"><option value="none">— Keine Urlaubsbedingung —</option><option value="during">Nur während des Urlaubs</option><option value="outside">Nur außerhalb des Urlaubs</option></select><p class="muted-note">Alle Zeitpläne verwenden denselben Schalter „Urlaub“ (switch.zeitplan_urlaub). Ein = Urlaub aktiv. Der Status wird zum Ausführungszeitpunkt geprüft.</p></section>'+
+       '<section class="editor-section"><h4>🔗 7. Externe binäre Entität</h4><label class="advanced-check"><input id="binaryEnabled" type="checkbox"> Binäre Bedingung berücksichtigen</label><div id="binaryFields"><select id="binaryEntity"><option value="">Binäre Entität auswählen</option>'+((this.data?.all_entities||[]).filter(id=>['input_boolean','binary_sensor'].includes(id.split('.')[0])).map(id=>'<option value="'+esc(id)+'">'+esc(this.stateName(id))+' · '+esc(id)+'</option>').join(''))+'</select><label>Ausführen, wenn</label><select id="binaryWhen"><option value="on">Entität EIN ist</option><option value="off">Entität NICHT EIN ist</option></select><p class="muted-note">Der erwartete Zustand ist immer EIN. Bei „NICHT EIN“ wird die Bedingung umgekehrt. Unbekannte oder nicht verfügbare Entitäten verhindern die Ausführung.</p></div></section>'+
+       '<section class="editor-section calendar-settings"><h4>📅 8. Kalender</h4><label class="advanced-check"><input id="calendarEnabled" type="checkbox"> Kalenderbedingung berücksichtigen</label><div id="calendarFields"><select id="calendarEntity"><option value="">Kalender auswählen</option>'+((this.data?.calendar_entities||[]).map(item=>'<option value="'+esc(item.entity_id)+'">'+esc(item.name)+' · '+esc(item.entity_id)+'</option>').join(''))+'</select><label>Terminprüfung</label><select id="calendarMatch"><option value="any">Beliebiger Termin</option><option value="title">Bestimmter Termin (Titel enthält)</option></select><input id="calendarTitle" type="text" placeholder="Suchtext im Termintitel"><label class="advanced-check"><input id="calendarInvert" type="checkbox"> Umkehren (Termin darf nicht vorhanden sein)</label><p class="muted-note">Prüfung zum Ausführungszeitpunkt. Ganztägige Termine gelten von 00:00 bis 24:00 Uhr. Bei nicht erreichbarem Kalender wird die Aktion übersprungen.</p></div></section>'+       '<section class="editor-section season-settings"><h4>🌿 9. Saison / Zeitraum</h4><label class="advanced-check"><input id="seasonEnabled" type="checkbox"> Saisonbedingung berücksichtigen</label><div id="seasonFields"><label>Beginn</label><select id="seasonStartAnchor">'+this.seasonAnchorOptions(s.season?.start_anchor||"fixed") + '</select><div id="seasonStartPreview" class="muted-note season-anchor-preview" hidden></div><div id="seasonStartDate" class="season-date-fields"><div><label for="seasonStartDay">Tag</label><input id="seasonStartDay" type="number" inputmode="numeric" min="1" max="31" step="1" placeholder="TT" value="1"></div><div><label for="seasonStartMonth">Monat</label><select id="seasonStartMonth" aria-label="Monat"><option value="1" selected>Januar</option><option value="2" >Februar</option><option value="3" >März</option><option value="4" >April</option><option value="5" >Mai</option><option value="6" >Juni</option><option value="7" >Juli</option><option value="8" >August</option><option value="9" >September</option><option value="10" >Oktober</option><option value="11" >November</option><option value="12" selected>Dezember</option></select></div></div><label id="seasonStartOffsetLabel">Offset Beginn (Tage)</label><input id="seasonStartOffset" type="number" min="-366" max="366" step="1" value="0"><label>Ende</label><select id="seasonEndAnchor">'+this.seasonAnchorOptions(s.season?.end_anchor||"fixed") + '</select><div id="seasonEndPreview" class="muted-note season-anchor-preview" hidden></div><div id="seasonEndDate" class="season-date-fields"><div><label for="seasonEndDay">Tag</label><input id="seasonEndDay" type="number" inputmode="numeric" min="1" max="31" step="1" placeholder="TT" value="31"></div><div><label for="seasonEndMonth">Monat</label><select id="seasonEndMonth" aria-label="Monat"><option value="1">Januar</option><option value="2" >Februar</option><option value="3" >März</option><option value="4" >April</option><option value="5" >Mai</option><option value="6" >Juni</option><option value="7" >Juli</option><option value="8" >August</option><option value="9" >September</option><option value="10" >Oktober</option><option value="11" >November</option><option value="12" >Dezember</option></select></div></div><label id="seasonEndOffsetLabel">Offset Ende (Tage)</label><input id="seasonEndOffset" type="number" min="-366" max="366" step="1" value="0"><label class="advanced-check"><input id="seasonInvert" type="checkbox"> Umkehren (außerhalb des Zeitraums ausführen)</label><p class="muted-note">Jährlich wiederkehrend, auch über den Jahreswechsel. Bewegliche Feiertage werden automatisch berechnet.</p></div></section></details>'+
+
+       '<div class="actions editor-actions"><button id="cancel-edit" class="danger" type="button">Abbrechen</button><button id="save" type="button">Speichern</button></div>'
+    d.querySelector('#type').value=s.time_type;
+    const updateTimeFields=()=>{const fixed=d.querySelector('#type').value==='fixed';d.querySelector('#fixedTimeField').hidden=!fixed;d.querySelector('#sunOffsetField').hidden=fixed;};
+    d.querySelector('#type').onchange=updateTimeFields;updateTimeFields();
+    const updateRepeat=()=>{const once=d.querySelector('[name="repeat"]:checked')?.value==='once';d.querySelector('#customDays').hidden=once;d.querySelector('#intervalWeeksField').hidden=once;d.querySelector('#onceDateField').hidden=!once;d.querySelector('#recurringValidityFields').hidden=once;};
+    d.querySelectorAll('[name="repeat"]').forEach(input=>input.onchange=updateRepeat);updateRepeat();
+    const existingCalendar=this.findCalendarCondition(s.condition);
+    const existingVacation=this.findConditionType(s.condition,'vacation');
+    const existingBinary=this.findConditionType(s.condition,'binary');
+    const baseCondition=this.removeConditionTypes(s.condition,['calendar','vacation','binary']);
+    const season=s.season||null;
+    const seasonEnabled=d.querySelector('#seasonEnabled');
+    seasonEnabled.checked=!!season;
+    if(season) {
+      d.querySelector('#seasonStartAnchor').value=season.start_anchor||'first_advent';
+      const [startMonth,startDay]=(season.start_date||'01-01').split('-');
+      d.querySelector('#seasonStartDay').value=Number(startDay)||1;
+      d.querySelector('#seasonStartMonth').value=Number(startMonth)||1;
+      d.querySelector('#seasonStartOffset').value=season.start_offset_days??0;
+      d.querySelector('#seasonEndAnchor').value=season.end_anchor||'epiphany';
+      const [endMonth,endDay]=(season.end_date||'12-31').split('-');
+      d.querySelector('#seasonEndDay').value=Number(endDay)||31;
+      d.querySelector('#seasonEndMonth').value=Number(endMonth)||12;
+      d.querySelector('#seasonEndOffset').value=season.end_offset_days??0;
+      d.querySelector('#seasonInvert').checked=!!season.invert;
+    }
+    const updateSeasonFields=()=>{
+      d.querySelector('#seasonFields').hidden=!seasonEnabled.checked;
+      const startFixed=d.querySelector('#seasonStartAnchor').value==='fixed';
+      const endFixed=d.querySelector('#seasonEndAnchor').value==='fixed';
+      d.querySelector('#seasonStartDate').hidden=!startFixed;
+      d.querySelector('#seasonEndDate').hidden=!endFixed;
+      const previewById=new Map((this.data?.season_preview||[]).map(item=>[item.id,item.date]));
+      const formatPreview=(anchor)=>{const value=previewById.get(anchor);if(!value)return '';const [year,month,day]=value.split('-');return 'Nächster Termin: '+day+'.'+month+'.'+year;};
+      for(const [side,anchor,fixed] of [['Start',d.querySelector('#seasonStartAnchor').value,startFixed],['End',d.querySelector('#seasonEndAnchor').value,endFixed]]){
+        const preview=d.querySelector('#season'+side+'Preview');
+        const dateText=fixed?'':formatPreview(anchor);
+        preview.textContent=dateText;
+        preview.hidden=!dateText;
+      }
+      d.querySelector('#seasonStartOffsetLabel').hidden=startFixed;
+      d.querySelector('#seasonStartOffset').hidden=startFixed;
+      d.querySelector('#seasonEndOffsetLabel').hidden=endFixed;
+      d.querySelector('#seasonEndOffset').hidden=endFixed;
+    };
+    seasonEnabled.onchange=updateSeasonFields;
+    d.querySelector('#seasonStartAnchor').onchange=updateSeasonFields;
+    d.querySelector('#seasonEndAnchor').onchange=updateSeasonFields;
+    updateSeasonFields();
+    d.querySelector('#vacationMode').value=existingVacation?.vacation_mode||'none';
+    const binaryEnabled=d.querySelector('#binaryEnabled');
+    const binaryEntity=d.querySelector('#binaryEntity');
+    const calendarEntity=d.querySelector('#calendarEntity');
+    binaryEnabled.checked=!!existingBinary;
+    if(existingBinary) {
+      binaryEntity.value=existingBinary.entity_id||'';
+      d.querySelector('#binaryWhen').value=(existingBinary.state==='off'||existingBinary.invert)?'off':'on';
+    }
+    const updateBinaryFields=()=>{d.querySelector('#binaryFields').hidden=!binaryEnabled.checked;};
+    binaryEntity.hass=this._hass;
+    binaryEntity.includeDomains=['input_boolean','binary_sensor'];
+    binaryEntity.value=existingBinary?.entity_id||'';
+    binaryEntity.addEventListener('value-changed',ev=>{binaryEntity.value=ev.detail?.value||'';});
+    calendarEntity.hass=this._hass;
+    calendarEntity.includeDomains=['calendar'];
+    calendarEntity.value=existingCalendar?.calendar_entity_id||'';
+    calendarEntity.addEventListener('value-changed',ev=>{calendarEntity.value=ev.detail?.value||'';});
+    const existingPresence=this.presenceConditionInfo(baseCondition);
+    const existingAdvancedPresence=this.presenceAdvancedInfo(baseCondition);
+    const presenceSearch=d.querySelector('#presenceSearch');
+    const presenceList=d.querySelector('#presencePersonList');
+    const selectedPresenceIds=new Set(existingPresence?.entityIds||[]);
+    const renderPresenceList=()=>{
+      const term=(presenceSearch.value||'').trim().toLocaleLowerCase('de');
+      const people=this.presenceEntities().filter(item=>(item.name+' '+item.entity_id).toLocaleLowerCase('de').includes(term));
+      presenceList.innerHTML=people.length?people.map(item=>'<label class="presence-person"><input type="checkbox" class="presence-person-check" value="'+esc(item.entity_id)+'" '+(selectedPresenceIds.has(item.entity_id)?'checked':'')+'><span>'+esc(item.name||item.entity_id)+'</span><small>'+esc(item.entity_id)+'</small></label>').join(''):'<p class="muted-note">Keine passenden Personen gefunden.</p>';
+      presenceList.querySelectorAll('.presence-person-check').forEach(input=>input.onchange=()=>{if(input.checked)selectedPresenceIds.add(input.value);else selectedPresenceIds.delete(input.value);});
+    };
+    presenceSearch.oninput=renderPresenceList;
+    renderPresenceList();
+    const advancedRows=d.querySelector('#presenceAdvancedRows');
+    const advancedPresenceRows=(existingAdvancedPresence||[{entity_id:'',zone_entity_id:(this.data?.zones||[]).find(z=>z.entity_id==='zone.home')?.entity_id||this.data?.zones?.[0]?.entity_id||'',invert:false}]).map(item=>({...item}));
+    const renderAdvancedPresenceRows=()=>{
+      const entities=this.presenceAdvancedEntities();
+      const zones=this.data?.zones||[];
+      const entityOptions='<option value="">Entität auswählen</option>'+entities.map(item=>'<option value="'+esc(item.entity_id)+'">'+esc(item.name||item.entity_id)+' ('+esc(item.entity_id)+')</option>').join('');
+      const zoneOptions=zones.map(item=>'<option value="'+esc(item.entity_id)+'">'+esc(item.name||item.entity_id)+'</option>').join('');
+      advancedRows.innerHTML=advancedPresenceRows.map((item,index)=>'<div class="target-edit presence-advanced-row" data-index="'+index+'"><label>Person oder Gerät</label><select class="presence-advanced-entity">'+entityOptions+'</select><label>Zonen (Mehrfachauswahl)</label><select class="presence-advanced-zone" multiple size="'+Math.min(5,Math.max(3,zones.length))+'">'+zoneOptions+'</select><small class="muted-note">Mehrere Zonen mit Strg (Windows) bzw. Cmd (Mac) auswählen. Auf dem Smartphone mehrere Einträge antippen.</small><label>Standortbedingung</label><select class="presence-advanced-match"><option value="inside">Muss in mindestens einer Zone sein</option><option value="outside">Darf in keiner ausgewählten Zone sein</option></select><button type="button" class="remove danger">Entfernen</button></div>').join('');
+      advancedRows.querySelectorAll('.presence-advanced-row').forEach(row=>{
+        const index=Number(row.dataset.index),item=advancedPresenceRows[index];
+        row.querySelector('.presence-advanced-entity').value=item.entity_id||'';
+        const zoneSelect=row.querySelector('.presence-advanced-zone');
+        const selectedZones=Array.isArray(item.zone_entity_ids)?item.zone_entity_ids:(item.zone_entity_id?[item.zone_entity_id]:[]);
+        [...zoneSelect.options].forEach(option=>option.selected=selectedZones.includes(option.value));
+        row.querySelector('.presence-advanced-match').value=item.invert?'outside':'inside';
+        row.querySelector('.presence-advanced-entity').onchange=ev=>{item.entity_id=ev.target.value;};
+        zoneSelect.onchange=()=>{item.zone_entity_ids=[...zoneSelect.selectedOptions].map(option=>option.value);item.zone_entity_id=item.zone_entity_ids[0]||'';};
+        row.querySelector('.presence-advanced-match').onchange=ev=>{item.invert=ev.target.value==='outside';};
+        row.querySelector('.remove').onclick=()=>{advancedPresenceRows.splice(index,1);renderAdvancedPresenceRows();};
+      });
+    };
+    d.querySelector('#addPresenceRow').onclick=()=>{advancedPresenceRows.push({entity_id:'',zone_entity_ids:(this.data?.zones||[]).filter(z=>z.entity_id==='zone.home').map(z=>z.entity_id),invert:false});renderAdvancedPresenceRows();};
+    renderAdvancedPresenceRows();
+    binaryEnabled.onchange=updateBinaryFields;updateBinaryFields();
+    const calendarEnabled=d.querySelector('#calendarEnabled');
+    calendarEnabled.checked=!!existingCalendar;
+    if(existingCalendar) {
+      calendarEntity.value=existingCalendar.calendar_entity_id||'';
+      d.querySelector('#calendarMatch').value=existingCalendar.calendar_match||'any';
+      d.querySelector('#calendarTitle').value=existingCalendar.calendar_title||'';
+      d.querySelector('#calendarInvert').checked=!!existingCalendar.invert;
+    }
+    const updateCalendarFields=()=>{d.querySelector('#calendarFields').hidden=!calendarEnabled.checked;d.querySelector('#calendarTitle').hidden=d.querySelector('#calendarMatch').value!=='title';};
+    calendarEnabled.onchange=updateCalendarFields;
+    d.querySelector('#calendarMatch').onchange=updateCalendarFields;updateCalendarFields();
+    const presenceMode=d.querySelector('#presenceMode');
+    const presenceEnabled=d.querySelector('#presenceEnabled');
+    presenceEnabled.checked=!!existingPresence||!!existingAdvancedPresence;
+    const updatePresenceEnabled=()=>{d.querySelector('#presenceFields').hidden=!presenceEnabled.checked;};
+    presenceEnabled.onchange=updatePresenceEnabled;
+    updatePresenceEnabled();
+    presenceMode.value=existingPresence?.mode||(existingAdvancedPresence?'advanced':'none');
+    const updatePresenceFields=()=>{const mode=presenceMode.value;d.querySelector('#presencePeople').hidden=!['any_home','all_home','none_home'].includes(mode);d.querySelector('#presenceAdvanced').hidden=mode!=='advanced';};
+    presenceMode.onchange=updatePresenceFields;updatePresenceFields();
+d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdjacentHTML('beforeend',this.targetEditor({entity_id:'',service:'homeassistant.turn_on',service_data:{}}));this.bindTargets();this.updateSuggestedScheduleName();};
+    this.bindTargets();
+    const nameInput=d.querySelector('#name');
+    nameInput.dataset.manuallyEdited='false';
+    nameInput.oninput=()=>{nameInput.dataset.manuallyEdited='true';};
+    d.querySelector('#cancel').onclick=()=>d.close();
+    d.querySelector('#cancel-edit').onclick=()=>d.close();
+    d.querySelector('#save').onclick=async()=>{try{
+      const targets=[...d.querySelectorAll('#targets > .target-edit')].map(row=>{
+        const entity_id=row.dataset.entity||'';
+        const service=row.querySelector('.service').value;
+        const action=this.targetActions(entity_id).find(item=>item.service===service);
+        if(!action) return null;
+        const field=action.field;let service_data={};let value_label=action.label;
+        if(field){const control=row.querySelector('.value');let value=control?.value;if(field.type==='number')value=Number(value);if(['number','select','text'].includes(field.type)){service_data[field.key]=value;value_label=field.label+': '+value;}}
+        return {entity_id,service,service_data,value_label};
+      }).filter(x=>x&&x.entity_id);
+      if(!targets.length) throw new Error('Bitte wähle mindestens eine Zielentität und Aktion aus.');
+      const presenceMode=d.querySelector('#presenceEnabled').checked?d.querySelector('#presenceMode').value:'none';
+      const conditionWithoutPresence=this.removeConditionTypes(baseCondition,['home','away','zone']);
+      let condition=presenceMode==='none'?conditionWithoutPresence:baseCondition;
+      if(['any_home','all_home','none_home'].includes(presenceMode)){
+        const entityIds=[...selectedPresenceIds];
+        if(!entityIds.length) throw new Error('Bitte mindestens eine Person auswählen.');
+        const type=presenceMode==='none_home'?'away':'home',leaves=entityIds.map(entity_id=>({type,entity_id}));
+        const presenceNode=leaves.length===1?leaves[0]:{operator:presenceMode==='any_home'?'or':'and',children:leaves};
+        condition=conditionWithoutPresence?{operator:'and',children:[conditionWithoutPresence,presenceNode]}:presenceNode;
+      } else if(presenceMode==='advanced'){
+        if(!advancedPresenceRows.length) throw new Error('Bitte mindestens eine erweiterte Anwesenheitsbedingung hinzufügen.');
+        const seenAny=new Set(),seenInside=new Set();
+        const leaves=advancedPresenceRows.map(item=>{
+          if(!item.entity_id) throw new Error('Bitte in jeder erweiterten Bedingungszeile eine Person oder ein Gerät auswählen.');
+          const zoneIds=Array.isArray(item.zone_entity_ids)?item.zone_entity_ids:(item.zone_entity_id?[item.zone_entity_id]:[]);
+          if(!zoneIds.length) throw new Error('Bitte in jeder erweiterten Bedingungszeile mindestens eine Zone auswählen.');
+          const invert=!!item.invert;
+          if(!invert&&seenAny.has(item.entity_id)) throw new Error('Bei „Muss in der Zone sein“ darf eine Person oder ein Gerät nur einmal vorkommen. Mehrfachverwendung ist nur bei „Darf nicht in der Zone sein“ erlaubt.');
+          if(invert&&seenInside.has(item.entity_id)) throw new Error('Diese Person oder dieses Gerät ist bereits mit „Muss in der Zone sein“ eingetragen und darf nicht zusätzlich verwendet werden.');
+          seenAny.add(item.entity_id);
+          if(!invert) seenInside.add(item.entity_id);
+          return {type:'zone',entity_id:item.entity_id,zone_entity_ids:zoneIds,invert};
+        });
+        const presenceNode=leaves.length===1?leaves[0]:{operator:'and',children:leaves};
+        condition=conditionWithoutPresence?{operator:'and',children:[conditionWithoutPresence,presenceNode]}:presenceNode;
+      }
+      const calendarEntityId=d.querySelector('#calendarEnabled').checked?(d.querySelector('#calendarEntity').value||''):'';
+      if(d.querySelector('#calendarEnabled').checked&&!calendarEntityId) throw new Error('Bitte einen Kalender auswählen.');
+      if(calendarEntityId) {
+        const match=d.querySelector('#calendarMatch').value;
+        const title=d.querySelector('#calendarTitle').value.trim();
+        if(match==='title'&&!title) throw new Error('Bitte gib einen Suchtext für den Kalendertermin ein.');
+        const calendarCondition={type:'calendar',calendar_entity_id:calendarEntityId,calendar_match:match,calendar_title:title,invert:d.querySelector('#calendarInvert').checked};
+        condition=condition?{operator:'and',children:[condition,calendarCondition]}:calendarCondition;
+      }
+      const vacationMode=d.querySelector('#vacationMode').value;
+      if(vacationMode!=='none') {
+        const vacationCondition={type:'vacation',vacation_mode:vacationMode};
+        condition=condition?{operator:'and',children:[condition,vacationCondition]}:vacationCondition;
+      }
+      if(d.querySelector('#binaryEnabled').checked) {
+        const entity_id=d.querySelector('#binaryEntity').value||'';
+        if(!entity_id) throw new Error('Bitte eine binäre Entität auswählen.');
+        const binaryCondition={type:'binary',entity_id,state:'on',invert:d.querySelector('#binaryWhen').value==='off'};
+        condition=condition?{operator:'and',children:[condition,binaryCondition]}:binaryCondition;
+      }
+      const repeat=d.querySelector('[name="repeat"]:checked')?.value||'weekly';
+      const weekdays=repeat==='once'?[]:[...d.querySelectorAll('[data-day]:checked')].map(x=>Number(x.dataset.day));
+      if(repeat==='weekly'&&!weekdays.length) throw new Error('Bitte wähle mindestens einen Wochentag aus.');
+      const startDate=repeat==='once'?d.querySelector('#onceDate').value:d.querySelector('#start').value;
+      if(!startDate) throw new Error('Bitte wähle ein Ausführungsdatum.');
+      let season=null;
+      if(d.querySelector('#seasonEnabled').checked) {
+        const startAnchor=d.querySelector('#seasonStartAnchor').value;
+        const endAnchor=d.querySelector('#seasonEndAnchor').value;
+        const readSeasonDate=(prefix,label)=>{
+          const day=Number(d.querySelector('#'+prefix+'Day').value);
+          const month=Number(d.querySelector('#'+prefix+'Month').value);
+          const maxDay=new Date(Date.UTC(2000,month,0)).getUTCDate();
+          if(!Number.isInteger(day)||!Number.isInteger(month)||month<1||month>12||day<1||day>maxDay) throw new Error('Bitte gib für '+label+' ein gültiges Datum als Tag und Monat ein.');
+          return String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+        };
+        const startDateValue=startAnchor==='fixed'?readSeasonDate('seasonStart','den Beginn'):'',
+          endDateValue=endAnchor==='fixed'?readSeasonDate('seasonEnd','das Ende'):'';
+        season={enabled:true,start_anchor:startAnchor,start_date:startAnchor==='fixed'?startDateValue:null,start_offset_days:startAnchor==='fixed'?0:Number(d.querySelector('#seasonStartOffset').value||0),end_anchor:endAnchor,end_date:endAnchor==='fixed'?endDateValue:null,end_offset_days:endAnchor==='fixed'?0:Number(d.querySelector('#seasonEndOffset').value||0),invert:d.querySelector('#seasonInvert').checked};
+      }
+      const item={...s,name:d.querySelector('#name').value.trim()||this.stateName(targets[0].entity_id),targets,time_type:d.querySelector('#type').value,time:d.querySelector('#time').value,offset:Number(d.querySelector('#offset').value||0),repeat_type:repeat==='once'?'once':'weekly',interval_weeks:repeat==='once'?1:Number(d.querySelector('#intervalWeeks').value||1),weekdays,start_date:startDate,end_date:repeat==='once'?null:(d.querySelector('#end').value||null),condition,season};
+      await this.ws({type:'zeitplan/save',schedule:item});d.close();await this.refresh();
+    }catch(e){alert('Speichern fehlgeschlagen: '+e.message);}};
+    if(!d.open)d.showModal();
+  }
+  targetEditor(t) {
+    const domain=(t.entity_id||'').split('.')[0],service=t.service||({cover:'cover.set_cover_position',light:'light.turn_on',climate:'climate.set_temperature',switch:'switch.turn_on',fan:'fan.set_percentage',number:'number.set_value',input_number:'input_number.set_value'}[domain]||'homeassistant.turn_on');
+    const value=t.service_data?.position??t.service_data?.brightness_pct??t.service_data?.temperature??t.service_data?.percentage??t.service_data?.value??100;
+    const serviceData=JSON.stringify(t.service_data||{});
+    return '<div class="target-edit" data-entity="'+esc(t.entity_id||'')+'" data-service="'+esc(service)+'" data-service-data="'+esc(serviceData)+'"><button type="button" class="remove">Entfernen</button><ha-entity-picker class="entity" label="Zielentität" placeholder="Entität auswählen" show-entity-id></ha-entity-picker><label>Aktion</label><select class="service"></select><div class="value-area"><input class="value" type="number" step="any" value="'+esc(value)+'"></div></div>';
+  }
+  targetActions(entityId) {
+    const domain=(entityId||'').split('.')[0];
+    const attrs=this._hass.states[entityId]?.attributes||{};
+    const number=(service,label,key,min,max,step,defaultValue)=>({service,label,field:{type:'number',label,key,min,max,step,defaultValue}});
+    const plain=(service,label)=>({service,label});
+    const choice=(service,label,key,options,defaultValue)=>({service,label,field:{type:'select',label,key,options,defaultValue}});
+    if(domain==='light') {
+      // Home Assistant reports ['onoff'] for lights that only support switching.
+      // Brightness and color-capable modes can use the brightness percentage action.
+      const supportedModes=attrs.supported_color_modes;
+      const supportsBrightness=Array.isArray(supportedModes)&&supportedModes.length
+        ? supportedModes.some(mode=>mode!=='onoff')
+        : attrs.brightness!=null||(Number(attrs.supported_features||0)&1)!==0;
+      return supportsBrightness
+        ? [
+            number('light.turn_on','Einschalten · Helligkeit','brightness_pct',1,100,1,100),
+            plain('light.turn_off','Ausschalten')
+          ]
+        : [
+            plain('light.turn_on','Einschalten'),
+            plain('light.turn_off','Ausschalten')
+          ];
+    }
+    if(domain==='switch'||domain==='input_boolean') return [
+      plain(domain+'.turn_on','Einschalten'),plain(domain+'.turn_off','Ausschalten')
+    ];
+    if(domain==='cover') return [
+      plain('cover.open_cover','Öffnen'),plain('cover.close_cover','Schließen'),plain('cover.stop_cover','Stoppen'),
+      number('cover.set_cover_position','Position einstellen','position',0,100,1,attrs.current_position??0)
+    ];
+    if(domain==='climate') {
+      const result=[];
+      const min=Number(attrs.min_temp??5),max=Number(attrs.max_temp??35),step=Number(attrs.target_temp_step??0.5);
+      result.push(number('climate.set_temperature','Temperatur einstellen','temperature',min,max,step,attrs.temperature??attrs.current_temperature??20));
+      if(Array.isArray(attrs.hvac_modes)&&attrs.hvac_modes.length) result.push(choice('climate.set_hvac_mode','Betriebsart einstellen','hvac_mode',attrs.hvac_modes,attrs.hvac_mode||attrs.hvac_modes[0]));
+      result.push(plain('climate.turn_off','Ausschalten'));
+      return result;
+    }
+    if(domain==='fan') {
+      const result=[plain('fan.turn_on','Einschalten'),plain('fan.turn_off','Ausschalten'),number('fan.set_percentage','Drehzahl einstellen','percentage',1,100,1,attrs.percentage??100)];
+      if(Array.isArray(attrs.preset_modes)&&attrs.preset_modes.length) result.push(choice('fan.set_preset_mode','Betriebsmodus einstellen','preset_mode',attrs.preset_modes,attrs.preset_mode||attrs.preset_modes[0]));
+      return result;
+    }
+    if(domain==='media_player') return [
+      plain('media_player.turn_on','Einschalten'),plain('media_player.turn_off','Ausschalten'),
+      plain('media_player.media_play_pause','Wiedergabe / Pause'),
+      number('media_player.volume_set','Lautstärke einstellen','volume_level',0,1,0.01,attrs.volume_level??0.5)
+    ];
+    if(domain==='number'||domain==='input_number') return [
+      number(domain+'.set_value','Wert einstellen','value',Number(attrs.min??0),Number(attrs.max??100),Number(attrs.step??1),Number(this._hass.states[entityId]?.state??attrs.min??0))
+    ];
+    if(domain==='select'||domain==='input_select') {
+      const options=attrs.options||[];
+      return options.length?[choice(domain+'.select_option','Option auswählen','option',options,this._hass.states[entityId]?.state||options[0])]:[];
+    }
+    if(domain==='input_text') return [{service:'input_text.set_value',label:'Text setzen',field:{type:'text',label:'Textwert',key:'value',defaultValue:this._hass.states[entityId]?.state||''}}];
+    if(domain==='lock') return [plain('lock.lock','Verriegeln'),plain('lock.unlock','Entriegeln')];
+    if(domain==='button') return [plain('button.press','Taste drücken')];
+    if(domain==='scene') return [plain('scene.turn_on','Szene aktivieren')];
+    if(domain==='script') return [plain('script.turn_on','Skript ausführen')];
+    if(domain==='sensor'||domain==='binary_sensor') return [];
+    return [plain('homeassistant.turn_on','Einschalten'),plain('homeassistant.turn_off','Ausschalten')];
+  }
+  renderTargetRow(row, preferredService=null, oldData=null) {
+    const entity=row.dataset.entity||'';
+    const actions=this.targetActions(entity);
+    const serviceSelect=row.querySelector('.service');
+    const previous=preferredService||serviceSelect.value;
+    serviceSelect.innerHTML=actions.map(action=>'<option value="'+esc(action.service)+'">'+esc(action.label)+'</option>').join('');
+    const selected=actions.find(action=>action.service===previous)||actions[0];
+    const actionArea=row.querySelector('.action-choice');
+    const valueArea=row.querySelector('.value-area');
+    if(!selected){
+      actionArea.innerHTML='';
+      valueArea.innerHTML='<div class="muted-note">Diese Entität ist nicht direkt schaltbar (z. B. Sensor).</div>';
+      serviceSelect.disabled=true;
+      return;
+    }
+    serviceSelect.disabled=false;
+    serviceSelect.value=selected.service;
+    actionArea.innerHTML=actions.length>1?actions.map(action=>'<button type="button" class="action-choice-button '+(action.service===selected.service?'selected':'')+'" data-service="'+esc(action.service)+'">'+esc(action.label.replace(' · Helligkeit','').replace(' einstellen',''))+'</button>').join(''):'';
+    actionArea.querySelectorAll('button').forEach(button=>button.onclick=()=>{
+      const current={};
+      const currentControl=valueArea.querySelector('.value');
+      const currentAction=actions.find(action=>action.service===serviceSelect.value);
+      if(currentControl&&currentAction?.field)current[currentAction.field.key]=currentControl.value;
+      this.renderTargetRow(row,button.dataset.service,current);
+      this.updateSuggestedScheduleName();
+    });
+    const field=selected.field;
+    if(!field){valueArea.innerHTML='';return;}
+    const stored=oldData&&oldData[field.key]!==undefined?oldData[field.key]:field.defaultValue;
+    let control='';
+    if(field.type==='select'){
+      control='<select class="value">'+field.options.map(option=>'<option value="'+esc(option)+'" '+(String(option)===String(stored)?'selected':'')+'>'+esc(option)+'</option>').join('')+'</select>';
+    } else if(field.type==='text'){
+      control='<input class="value" type="text" value="'+esc(stored??'')+'">';
+    } else {
+      const min=Number(field.min),max=Number(field.max),step=Number(field.step)||1;
+      const useRange=Number.isFinite(min)&&Number.isFinite(max)&&max>min&&(max-min)<=10000;
+      if(useRange){
+        control='<div class="range-value"><input class="value" type="range" min="'+esc(min)+'" max="'+esc(max)+'" step="'+esc(step)+'" value="'+esc(stored??field.defaultValue??min)+'"><output>'+esc(stored??field.defaultValue??min)+(max<=1?'':'')+'</output></div>';
+      } else {
+        control='<input class="value" type="number" min="'+esc(field.min)+'" max="'+esc(field.max)+'" step="'+esc(field.step)+'" value="'+esc(stored??'')+'">';
+      }
+    }
+    valueArea.innerHTML='<label>'+esc(field.label)+'</label>'+control;
+    const range=valueArea.querySelector('input[type="range"]');
+    if(range){const output=valueArea.querySelector('output');const update=()=>{output.textContent=range.value+(field.key==='volume_level'?'':field.key==='temperature'?' °C':field.key==='brightness_pct'||field.key==='position'||field.key==='percentage'?' %':'');};range.addEventListener('input',update);update();}
+  }
+  updateSuggestedScheduleName(){
+    const nameInput=this.querySelector('#name');
+    if(!nameInput||nameInput.dataset.manuallyEdited==='true')return;
+    const firstTarget=this.querySelector('#targets > .target-edit');
+    const entityId=firstTarget?.dataset.entity||'';
+    // Keep this identical to the fallback used when constructing the saved schedule.
+    nameInput.value=entityId?this.stateName(entityId):'';
+  }
+  bindTargets(){
+    this.querySelectorAll('#targets > .target-edit').forEach(row=>{
+      row.querySelector('.remove').onclick=()=>{row.remove();this.renumberTargets();this.updateSuggestedScheduleName();};
+      const service=row.querySelector('.service');
+      const button=row.querySelector('.entity-pick');
+      button.onclick=()=>this.openTargetPicker(row);
+      service.onchange=()=>{this.renderTargetRow(row,service.value);this.updateSuggestedScheduleName();};
+      let storedData=null;try{storedData=JSON.parse(row.dataset.serviceData||'{}');}catch(e){}
+      this.renderTargetRow(row,row.dataset.service||service.value,storedData);
+      row.dataset.service='';
+      row._serviceData=null;
+    });
+    this.renumberTargets();
+  }
+  renumberTargets(){
+    this.querySelectorAll('.target-edit .target-number').forEach((item,index)=>item.textContent='Aktion '+(index+1));
+  }
+  openTargetPicker(row){
+    const dialog=this.querySelector('#entityPicker');
+    const current=row.dataset.entity||'';
+    const categories=[['*','Alle Entitätsarten',[]],['light','Licht',['light']],['switch','Schalter',['switch','input_boolean']],['cover','Rollläden / Abdeckungen',['cover']],['climate','Klima',['climate']],['fan','Ventilatoren',['fan']],['sensor','Sensoren',['sensor','binary_sensor']],['media_player','Medien',['media_player']],['other','Sonstige',[]]];
+     dialog.innerHTML='<div class="editor-title"><div><h3>Zielentität auswählen</h3><p class="muted-note">Die Auswahl berücksichtigt Entitätengruppe, Etage, Bereich, Entitätsart und dein Benutzerprofil.</p></div><button id="entity-pick-close" type="button">✕</button></div><div class="grid"><div><label>Etage</label><select id="picker-floor"><option value="">Alle Etagen</option><option value="__none__">Ohne Etage</option>'+((this.data?.floors)||[]).map(floor=>'<option value="'+esc(floor.floor_id)+'">'+esc(floor.name)+'</option>').join('')+'</select></div><div><label>Bereich</label><select id="picker-area"><option value="">Alle Bereiche</option><option value="__none__">Ohne Bereich</option>'+((this.data?.areas)||[]).map(area=>'<option value="'+esc(area.area_id)+'">'+esc(area.name)+'</option>').join('')+'</select></div><div><label>Entitätsart</label><select id="picker-category">'+categories.map(item=>'<option value="'+item[0]+'">'+item[1]+'</option>').join('')+'</select></div><div><label>Entitätengruppe</label><select id="picker-group"><option value="">Alle Gruppen (Standard)</option><option value="__none__">Ohne Gruppe</option>'+((this.data?.groups)||[]).map(group=>'<option value="'+esc(group.id)+'">'+esc(group.name)+'</option>').join('')+'</select></div></div><label>Zielentität</label><ha-entity-picker id="picker-native-entity" placeholder="Entität suchen" show-entity-id></ha-entity-picker><div class="actions editor-actions"><button id="picker-confirm" type="button">Auswählen</button></div>';
+    const floor=dialog.querySelector('#picker-floor');
+    const area=dialog.querySelector('#picker-area');
+    const category=dialog.querySelector('#picker-category');
+    const group=dialog.querySelector('#picker-group');
+    const picker=dialog.querySelector('#picker-native-entity');
+    let selected=current;
+    const selectedDomains=()=>categories.find(item=>item[0]===category.value)?.[2]||[];
+    const applyFilters=()=>{
+      const domains=selectedDomains();
+      const areaId=area.value||'';
+      const floorId=floor.value||'';
+      const groupId=group.value||'';
+      const predefined=this.data?.predefined_entities||[];
+      const allowed=this.data?.all_entities||[];
+      const entityGroups=this.data?.entity_groups||{};
+      const groupMatches=id=>!groupId?(!(this.data?.groups||[]).length||(entityGroups[id]||[]).length>0):(groupId==='__none__'?(entityGroups[id]||[]).length===0:(entityGroups[id]||[]).includes(groupId));
+      const baseEntities=allowed;
+      const selectable=baseEntities.filter(id=>allowed.includes(id)&&groupMatches(id));
+      if(selected&&!selectable.includes(selected)){selected='';picker.value='';}
+      picker.includeDomains=domains.length?domains:undefined;
+      picker.includeEntities=selectable;
+      picker.entityFilter=(state)=>{
+        if(!state?.entity_id)return false;
+        const id=state.entity_id;
+        if(['person','device_tracker','zone','sun','persistent_notification'].includes(id.split('.')[0]))return false;
+        if(!allowed.includes(id)||!selectable.includes(id))return false;
+        if(areaId==='__none__'&&(this.data?.entity_areas||{})[id])return false;
+        if(areaId&&areaId!=='__none__'&&(this.data?.entity_areas||{})[id]!==areaId)return false;
+        if(floorId==='__none__'&&(this.data?.entity_floors||{})[id])return false;
+        if(floorId&&floorId!=='__none__'&&(this.data?.entity_floors||{})[id]!==floorId)return false;
+        if(category.value==='other'&&['light','switch','input_boolean','cover','climate','fan','sensor','binary_sensor','media_player'].includes(id.split('.')[0]))return false;
+        return true;
+      };
+    };
+    picker.value=current;
+    picker.addEventListener('value-changed',ev=>{selected=ev.detail?.value||'';picker.value=selected;});
+    floor.addEventListener('change',applyFilters);
+    area.addEventListener('change',applyFilters);
+    category.addEventListener('change',applyFilters);
+    group.addEventListener('change',applyFilters);
+    dialog.querySelector('#entity-pick-close').onclick=()=>dialog.close();
+    dialog.querySelector('#picker-confirm').onclick=()=>{
+      const next=selected||picker.value||'';
+      if(!next){alert('Bitte wähle eine Zielentität aus.');return;}
+      row.dataset.entity=next;
+      row.querySelector('.entity-pick').textContent=this.stateName(next)+' · '+next;
+      this.renderTargetRow(row);
+      this.updateSuggestedScheduleName();
+      dialog.close();
+    };
+    applyFilters();
+    if(!dialog.open)dialog.showModal();
+  }
+  targetEditor(t) {
+    const entity=t.entity_id||'';
+    const service=t.service||'';
+    const serviceData=JSON.stringify(t.service_data||{});
+    return '<div class="target-edit" data-entity="'+esc(entity)+'" data-service="'+esc(service)+'" data-service-data="'+esc(serviceData)+'"><div class="target-edit-head"><button type="button" class="remove" aria-label="Aktion entfernen">Entfernen</button><b class="target-number">Aktion</b></div><button type="button" class="entity-pick">'+(entity?esc(this.stateName(entity))+' · '+esc(entity):'＋ Zielentität auswählen')+'</button><div class="action-choice"></div><select class="service" hidden></select><div class="value-area"></div></div>';
+  }
+}
+
+
+class ZeitplanAccessCard extends HTMLElement {
+  setConfig(config) { this.config=config||{}; }
+  set hass(hass) {
+    this._hass=hass;
+    if(!this._loaded){this._loaded=true;this.refresh();}
+  }
+  connectedCallback(){if(!this._accessRefreshTimer)this._accessRefreshTimer=setInterval(()=>{if(this._loaded&&this._hass)this.refresh();},60000);}
+  disconnectedCallback(){if(this._accessRefreshTimer)clearInterval(this._accessRefreshTimer);this._accessRefreshTimer=null;}
+  async ws(message){return this._hass.callWS(message);}
+  async refresh(){
+    try{
+      this.data=await this.ws({type:'zeitplan/access_list'});
+      if(this.querySelector('dialog[open]')){this._pendingRender=true;return;}
+      this._pendingRender=false;
+      this.render();
+    }catch(error){
+      if(this.querySelector('dialog[open]')){this._pendingRender=true;return;}
+      this.innerHTML='<ha-card header="'+esc(this.config?.title||'Zeitplan – Verwaltung')+'"><div class="zp-error">Verwaltung nicht erreichbar: '+esc(error.message)+'</div><style>'+CARD_DESIGN_SYSTEM+'</style></ha-card>';
+    }
+  }
+  selectedChecks(id){return [...this.querySelectorAll('#'+id+' input[type="checkbox"]:checked')].map(input=>input.value);}
+  checkboxOptions(items,idKey,labelKey,selected){
+    const set=new Set(selected||[]);
+    return items.map(item=>'<label class="access-check"><input type="checkbox" value="'+esc(item[idKey])+'" '+(set.has(item[idKey])?'checked':'')+'><span>'+esc(item[labelKey])+'</span></label>').join('')||'<span class="muted">Keine Einträge vorhanden</span>';
+  }
+  checkboxValues(values,selected){
+    const set=new Set(selected||[]);
+    return values.map(value=>'<label class="access-check"><input type="checkbox" value="'+esc(value)+'" '+(set.has(value)?'checked':'')+'><span>'+esc(value)+'</span></label>').join('')||'<span class="muted">Keine Einträge vorhanden</span>';
+  }
+  checkSection(title,id,content){
+    return '<div class="scope-section"><div class="scope-head"><b>'+title+'</b><span><button type="button" data-check-all="'+id+'">Alle auswählen</button><button type="button" data-check-none="'+id+'">Auswahl leeren</button></span></div><div id="'+id+'" class="access-checks">'+content+'</div></div>';
+  }
+  bindCheckButtons(root=this){
+    root.querySelectorAll('[data-check-all]').forEach(button=>button.onclick=()=>{
+      root.querySelectorAll('#'+button.dataset.checkAll+' input[type="checkbox"]').forEach(input=>input.checked=true);
+    });
+    root.querySelectorAll('[data-check-none]').forEach(button=>button.onclick=()=>{
+      root.querySelectorAll('#'+button.dataset.checkNone+' input[type="checkbox"]').forEach(input=>input.checked=false);
+    });
+  }
+  multiOptions(items,idKey,labelKey,selected=[]){
+    const set=new Set(selected||[]);
+    return items.map(item=>'<option value="'+esc(item[idKey])+'" '+(set.has(item[idKey])?'selected':'')+'>'+esc(item[labelKey])+'</option>').join('');
+  }
+  async saveAccess(next){
+    const profileUsers=next.profiles??(Array.isArray(next.users)?{}:(next.users||{}));
+    const payload={groups:next.groups||[],entity_groups:next.entity_groups||{},users:profileUsers,roles:next.roles||[],attendance_device_trackers:next.attendance_device_trackers??null};
+    await this.ws({type:'zeitplan/access_save',access_control:payload});
+    await this.refresh();
+  }
+  render(){
+    const profiles=this.data.profiles||{}, roles=this.data.roles||[];
+    const users=(this.data.users||[]).filter(user=>!user.is_admin&&!user.system_generated&&!['home assistant cast','home assistant content'].includes((user.name||'').trim().toLowerCase()));
+    const enabled=this.data.roles_enabled!==false;
+    const roleRows=roles.map(role=>{
+      const assigned=users.filter(user=>(profiles[user.id]?.roles||[]).includes(role.id)).length;
+      const rights=Object.entries(role.permissions||{}).filter(([,v])=>v).map(([key])=>({view:'Ansehen',create:'Erstellen',edit:'Bearbeiten',delete:'Löschen',toggle:'Aktivieren'}[key]||key)).join(' · ')||'Keine Funktionen freigegeben';
+      const scope=[(role.groups||[]).length?(role.groups||[]).length+' Gruppen':'Keine Gruppen',(role.floors||[]).length?(role.floors||[]).length+' Etagen':'Keine Etagen',(role.areas||[]).length?(role.areas||[]).length+' Bereiche':'Keine Bereiche',(role.types||[]).length?(role.types||[]).join(', '):'Keine Typen'].join(' · ');
+      return '<div class="access-row"><div><b>'+esc(role.name)+'</b><small>'+assigned+' Benutzer · '+esc(rights)+'<br>'+esc(scope)+'<br>'+esc(role.description||'Keine Beschreibung')+'</small></div><button data-edit-role="'+esc(role.id)+'">Bearbeiten</button><button class="danger" data-delete-role="'+esc(role.id)+'">Löschen</button></div>';
+    }).join('');
+    const userRows=users.map(user=>{
+      const assigned=(profiles[user.id]?.roles||[]).map(id=>roles.find(role=>role.id===id)).filter(Boolean);
+      const rights=assigned.flatMap(role=>Object.entries(role.permissions||{}).filter(([,v])=>v).map(([key])=>({view:'Ansehen',create:'Erstellen',edit:'Bearbeiten',delete:'Löschen',toggle:'Schalten'}[key]||key)));
+      const uniqueRights=[...new Set(rights)];
+      const roleText=assigned.length?assigned.map(role=>role.name).join(', '):'Keine Rolle zugewiesen';
+      const roleScope=assigned.map(role=>role.name+': '+[(role.groups||[]).length?(role.groups||[]).length+' Gruppen':'keine Gruppen',(role.floors||[]).length?(role.floors||[]).length+' Etagen':'keine Etagen',(role.areas||[]).length?(role.areas||[]).length+' Bereiche':'keine Bereiche',(role.types||[]).length?(role.types||[]).length+' Typen':'keine Typen'].join(', ')).join(' · ');
+      return '<tr><td><b>'+esc(user.name)+'</b></td><td>'+esc(roleText)+'</td><td>'+esc(assigned.length?roleScope:'Keine Entitätsfreigaben')+'</td><td>'+esc(uniqueRights.length?uniqueRights.join(' · '):'Keine Funktionen')+'</td><td><button data-edit-user="'+esc(user.id)+'">Bearbeiten</button></td></tr>';
+    }).join('');
+    this.innerHTML='<ha-card header="Zeitplan – Verwaltung – Rollen und Benutzer"><div class="access-body"><div class="access-heading"><span class="muted">Zentrale Rollenverwaltung</span><button id="access-reload">↻ Aktualisieren</button></div><section><h3>Rollenfunktion</h3><label class="role-toggle"><input id="roles-enabled" type="checkbox" '+(enabled?'checked':'')+'> Rollenbasierte Zugriffsbeschränkung aktivieren</label><p class="muted">'+(enabled?'Aktiv: Benutzer erhalten ausschließlich die Rechte ihrer zugewiesenen Rollen.':'Inaktiv: Alle Benutzer erhalten Zugriff auf alle Zeitpläne und Entitäten. Rollenzuweisungen bleiben gespeichert.')+'</p></section><section><div class="access-heading"><h3>Rollen</h3><button id="new-role">＋ Rolle anlegen</button></div><p class="muted">Rollen bündeln Funktionsrechte und Entitätsbereiche. Benutzer können mehrere Rollen erhalten; ihre Rechte ergänzen sich.</p>'+(roleRows||'<p class="muted">Noch keine Rollen angelegt.</p>')+'</section><section><h3>Benutzerübersicht</h3><p class="muted">Home-Assistant-Administratoren sowie systemgenerierte Konten werden nicht aufgeführt.</p><div class="access-table-wrap"><table class="access-table"><thead><tr><th>Benutzer</th><th>Rollen</th><th>Entitätsumfang</th><th>Funktionen</th><th></th></tr></thead><tbody>'+(userRows||'<tr><td colspan="5" class="muted">Keine normalen Home-Assistant-Benutzer gefunden.</td></tr>')+'</tbody></table></div></section></div><dialog id="access-dialog" class="dialog"></dialog><style>:host{display:block;color:var(--primary-text-color)}.access-body{padding:14px}.access-body section{padding:12px 0;border-bottom:1px solid var(--divider-color)}.access-body h3{margin:0 0 10px;font-size:16px}.access-heading,.access-row{display:flex;align-items:center;gap:8px;justify-content:space-between}.access-row{padding:10px 0;border-bottom:1px solid var(--divider-color)}.access-row>div{flex:1;min-width:0}.access-row small{display:block;color:var(--secondary-text-color);font-size:11px;line-height:1.5}.access-body button,.dialog button{border:0;border-radius:18px;padding:8px 12px;background:var(--secondary-background-color);color:var(--primary-text-color);cursor:pointer}.access-body .danger,.dialog .danger{color:var(--error-color)}.role-toggle{display:flex!important;align-items:center;gap:10px;color:var(--primary-text-color)!important;font-size:14px!important}.role-toggle input{width:20px;height:20px;accent-color:var(--primary-color)}.access-body label,.dialog label{display:block;margin:10px 0 5px;color:var(--secondary-text-color);font-size:12px}.access-table-wrap{overflow-x:auto}.access-table{width:100%;border-collapse:collapse;font-size:12px}.access-table th,.access-table td{text-align:left;vertical-align:top;padding:9px 7px;border-bottom:1px solid var(--divider-color)}.access-table th{color:var(--secondary-text-color);font-weight:600}.access-table td button{white-space:nowrap}.access-checks{max-height:160px;overflow:auto;border:1px solid var(--divider-color);border-radius:8px;padding:7px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.access-check{display:flex!important;align-items:center;gap:7px;margin:0!important;padding:5px;border-radius:6px;color:var(--primary-text-color)!important;cursor:pointer}.access-check input{width:16px;height:16px;margin:0;accent-color:var(--primary-color)}.scope-section{margin:12px 0}.scope-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:12px}.scope-head span{display:flex;gap:5px}.scope-head button{font-size:11px;padding:5px 9px}.scope-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.permission-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.permission-grid label{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--divider-color);border-radius:8px;color:var(--primary-text-color)}.permission-grid input{width:auto}.muted{color:var(--secondary-text-color);font-size:12px}.dialog{box-sizing:border-box;width:min(760px,calc(100vw - 20px));max-height:90vh;margin:auto;padding:18px;border:1px solid var(--divider-color);border-radius:18px;background:var(--card-background-color);color:var(--primary-text-color);overflow:auto}.dialog::backdrop{background:rgba(0,0,0,.48)}.dialog h3{margin-top:0}.dialog-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}.dialog .primary{background:var(--primary-color);color:var(--text-primary-color,#fff)}@media(max-width:650px){.scope-grid{grid-template-columns:1fr}.access-table{min-width:650px}.access-checks{grid-template-columns:1fr 1fr}}</style><style>'+CARD_DESIGN_SYSTEM+'</style></ha-card>';
+    this.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('close',()=>{if(this._pendingRender&&!this.querySelector('dialog[open]')){this._pendingRender=false;this.render();}}));
+    this.querySelector('#access-reload').onclick=()=>this.refresh();
+    this.querySelector('#roles-enabled').onchange=async event=>{
+      const control=event.currentTarget;control.disabled=true;
+      try{await this.ws({type:'zeitplan/access_settings_save',roles_enabled:control.checked});await this.refresh();}
+      catch(error){control.checked=!control.checked;control.disabled=false;alert('Rollenfunktion konnte nicht geändert werden: '+error.message);}
+    };
+    this.querySelector('#new-role').onclick=()=>this.openRole(null);
+    this.querySelectorAll('[data-edit-role]').forEach(button=>button.onclick=()=>this.openRole(button.dataset.editRole));
+    this.querySelectorAll('[data-delete-role]').forEach(button=>button.onclick=async()=>{
+      const id=button.dataset.deleteRole,role=roles.find(item=>item.id===id);
+      if(!confirm('Rolle "'+role.name+'" wirklich löschen? Sie wird allen Benutzern entzogen.'))return;
+      const next=JSON.parse(JSON.stringify(this.data));
+      next.roles=(next.roles||[]).filter(item=>item.id!==id);
+      Object.values(next.profiles||{}).forEach(profile=>profile.roles=(profile.roles||[]).filter(value=>value!==id));
+      try{await this.saveAccess({...next,users:next.profiles});}catch(error){alert('Rolle konnte nicht gelöscht werden: '+error.message);}
+    });
+    this.querySelectorAll('[data-edit-user]').forEach(button=>button.onclick=()=>this.openUser(button.dataset.editUser));
+  }
+  renderGroups(){
+    const groups=this.data.groups||[];
+    const groupRows=groups.map(group=>{
+      const count=Object.values(this.data.entity_groups||{}).filter(ids=>ids.includes(group.id)).length;
+      return '<div class="access-row"><div><b>'+esc(group.name)+'</b><small>'+count+' Entitäten · '+esc(group.description||'Keine Beschreibung')+'</small></div><button data-edit-group="'+esc(group.id)+'">Bearbeiten</button><button class="danger" data-delete-group="'+esc(group.id)+'">Löschen</button></div>';
+    }).join('');
+    const trackerList=this.data.attendance_device_trackers;
+    const trackerStatus=trackerList===null||trackerList===undefined?'Alle DeviceTracker werden angeboten.':trackerList.length+' von '+(this.data.device_trackers||[]).length+' DeviceTrackern ausgewählt.';
+    this.innerHTML='<ha-card header="Zeitplan – Verwaltung – Entitätengruppen"><div class="access-body"><div class="access-heading"><span class="muted">Zentrale Zuordnung von Entitäten zu Gruppen</span><button id="group-reload">↻ Aktualisieren</button></div><section><div class="access-heading"><h3>Entitätengruppen</h3><button id="new-group">＋ Gruppe anlegen</button></div><p class="muted">Entitäten können mehreren Gruppen zugeordnet werden. Ohne angelegte Gruppe bleibt die Entitätsauswahl uneingeschränkt.</p>'+(groupRows||'<p class="muted">Noch keine Gruppen angelegt. Alle Entitäten bleiben verfügbar.</p>')+'</section><section><div class="access-heading"><h3>Geräte für erweiterte Anwesenheit</h3><button id="attendance-edit">Geräteliste festlegen</button></div><p class="muted">'+esc(trackerStatus)+'</p><p class="muted">Standardmäßig stehen alle DeviceTracker zur Verfügung. Sobald eine eigene Liste gespeichert wird, werden nur die ausgewählten Geräte angeboten. HA-Personen bleiben immer zusätzlich verfügbar – auch in der einfachen Anwesenheitsbedingung.</p>'+(trackerList!==null&&trackerList!==undefined?'<button id="attendance-reset" class="danger">Alle DeviceTracker wieder verwenden</button>':'')+'</section></div><dialog id="group-dialog" class="dialog"></dialog><dialog id="attendance-dialog" class="dialog"></dialog><style>:host{display:block;color:var(--primary-text-color)}.access-body{padding:14px}.access-body section{padding:12px 0;border-bottom:1px solid var(--divider-color)}.access-body h3{margin:0 0 10px;font-size:16px}.access-heading,.access-row{display:flex;align-items:center;gap:8px;justify-content:space-between}.access-row{padding:10px 0;border-bottom:1px solid var(--divider-color)}.access-row>div{flex:1;min-width:0}.access-row small{display:block;color:var(--secondary-text-color);font-size:11px;line-height:1.5}.access-body button,.dialog button{border:0;border-radius:18px;padding:8px 12px;background:var(--secondary-background-color);color:var(--primary-text-color);cursor:pointer}.access-body .danger,.dialog .danger{color:var(--error-color)}.muted{color:var(--secondary-text-color);font-size:12px}.dialog{box-sizing:border-box;width:min(760px,calc(100vw - 20px));max-height:90vh;margin:auto;padding:18px;border:1px solid var(--divider-color);border-radius:18px;background:var(--card-background-color);color:var(--primary-text-color);overflow:auto}.dialog::backdrop{background:rgba(0,0,0,.48)}.dialog h3{margin-top:0}.dialog label{display:block;margin:9px 0 4px;font-size:12px;color:var(--secondary-text-color)}.dialog input,.dialog select{box-sizing:border-box;width:100%;padding:8px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color)}.group-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.entity-checks{max-height:300px;overflow:auto;border:1px solid var(--divider-color);border-radius:8px;padding:8px}.entity-check{display:flex!important;gap:8px;align-items:center;margin:0!important;padding:6px;border-bottom:1px solid var(--divider-color)}.entity-check input{width:18px!important}.entity-check small{display:block;color:var(--secondary-text-color)}.group-selected-section,.group-available-section{margin:14px 0;padding:12px;border:1px solid var(--divider-color);border-radius:10px}.group-list-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.group-count{font-size:12px;color:var(--secondary-text-color);white-space:nowrap}.group-selected-list{display:grid;gap:6px;max-height:260px;overflow:auto}.group-selected-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px;border-radius:8px;background:var(--secondary-background-color)}.group-entity-info{min-width:0;overflow-wrap:anywhere}.group-entity-info b{display:block;font-size:13px}.group-entity-info small{display:block;color:var(--secondary-text-color);font-size:11px}.group-remove-entity{flex:none;color:var(--error-color)!important}.group-empty{padding:10px}.group-selected-section .actions,.group-available-section .actions{margin-top:8px}.dialog button:disabled{opacity:.45;cursor:default}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}@media(max-width:600px){.group-filters{grid-template-columns:1fr}}</style><style>'+CARD_DESIGN_SYSTEM+'</style></ha-card>';
+    this.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('close',()=>{if(this._pendingRender&&!this.querySelector('dialog[open]')){this._pendingRender=false;this.render();}}));
+    this.querySelector('#group-reload').onclick=()=>this.refresh();
+    this.querySelector('#new-group').onclick=()=>this.openGroup(null);
+    this.querySelector('#attendance-edit').onclick=()=>this.openAttendanceDevices();
+    const reset=this.querySelector('#attendance-reset');
+    if(reset)reset.onclick=async()=>{if(!confirm('Eigene Geräteliste wirklich entfernen? Danach werden wieder alle DeviceTracker angeboten.'))return;try{await this.saveAccess({...this.data,attendance_device_trackers:null});}catch(error){alert('Einstellung konnte nicht zurückgesetzt werden: '+error.message);}};
+    this.querySelectorAll('[data-edit-group]').forEach(button=>button.onclick=()=>this.openGroup(button.dataset.editGroup));
+    this.querySelectorAll('[data-delete-group]').forEach(button=>button.onclick=async()=>{
+      const id=button.dataset.deleteGroup,group=groups.find(item=>item.id===id);
+      if(!confirm('Gruppe "'+group.name+'" wirklich löschen? Zugehörigkeiten und Berechtigungen werden entfernt.'))return;
+      const next=JSON.parse(JSON.stringify(this.data));
+      next.groups=next.groups.filter(item=>item.id!==id);
+      Object.keys(next.entity_groups).forEach(entity=>{next.entity_groups[entity]=next.entity_groups[entity].filter(value=>value!==id);if(!next.entity_groups[entity].length)delete next.entity_groups[entity];});
+      (next.roles||[]).forEach(role=>role.groups=(role.groups||[]).filter(value=>value!==id));
+      try{await this.saveAccess({...next,users:next.profiles||{}});}catch(error){alert('Gruppe konnte nicht gelöscht werden: '+error.message);}
+    });
+  }
+  openRole(roleId){
+    const roles=this.data.roles||[];
+    const existing=roles.find(item=>item.id===roleId);
+    const role=existing?JSON.parse(JSON.stringify(existing)):{id:uid(),name:'',description:'',groups:[],floors:[],areas:[],types:[],permissions:{view:true,create:false,edit:false,delete:false,toggle:false}};
+    const dialog=this.querySelector('#access-dialog');
+    const permissions=[['view','Zeitpläne ansehen'],['create','Zeitpläne erstellen'],['edit','Zeitpläne bearbeiten'],['delete','Zeitpläne löschen'],['toggle','Zeitpläne aktivieren/deaktivieren']];
+    dialog.innerHTML='<h3>'+(existing?'Rolle bearbeiten':'Neue Rolle')+'</h3><label>Rollenname</label><input id="role-name" maxlength="80" value="'+esc(role.name)+'" placeholder="z. B. Hausmeister"><label>Beschreibung</label><input id="role-description" maxlength="200" value="'+esc(role.description||'')+'" placeholder="Wofür ist diese Rolle gedacht?"><h4>Entitätszugriff</h4><p class="muted">Alle vier Kriterien müssen innerhalb dieser Rolle passen. Eine leere Auswahl bedeutet keine Freigabe. Mehrere Rollen eines Benutzers ergänzen sich.</p><div class="scope-grid">'+this.checkSection('Gruppen','role-groups',this.checkboxOptions(this.data.groups||[],'id','name',role.groups))+this.checkSection('Etagen','role-floors',this.checkboxOptions([{floor_id:'__none__',name:'Ohne Etage'},...(this.data.floors||[])],'floor_id','name',role.floors))+this.checkSection('Bereiche','role-areas',this.checkboxOptions([{area_id:'__none__',name:'Ohne Bereich'},...(this.data.areas||[])],'area_id','name',role.areas))+this.checkSection('Entitätstypen','role-types',this.checkboxValues(this.data.types||[],role.types))+'</div><h4>Funktionsrechte</h4><div class="permission-grid">'+permissions.map(([key,label])=>'<label><input type="checkbox" data-permission="'+key+'" '+(role.permissions?.[key]?'checked':'')+'> '+label+'</label>').join('')+'</div><div class="dialog-actions"><button id="role-cancel">Abbrechen</button><button id="role-save" class="primary">Rolle speichern</button></div>';
+    this.bindCheckButtons(dialog);
+    dialog.querySelector('#role-cancel').onclick=()=>dialog.close();
+    dialog.querySelector('#role-save').onclick=async()=>{
+      try{
+        const name=dialog.querySelector('#role-name').value.trim();if(!name)throw new Error('Bitte einen Rollennamen eingeben.');
+        const next=JSON.parse(JSON.stringify(this.data));next.roles=next.roles||[];
+        const value={id:role.id,name,description:dialog.querySelector('#role-description').value.trim(),groups:this.selectedChecks('role-groups'),floors:this.selectedChecks('role-floors'),areas:this.selectedChecks('role-areas'),types:this.selectedChecks('role-types'),permissions:Object.fromEntries(permissions.map(([key])=>[key,!!dialog.querySelector('[data-permission="'+key+'"]').checked]))};
+        const index=next.roles.findIndex(item=>item.id===role.id);if(index>=0)next.roles[index]=value;else next.roles.push(value);
+        await this.saveAccess({...next,users:next.profiles||next.users});
+        dialog.close();
+      }catch(error){alert('Rolle konnte nicht gespeichert werden: '+error.message);}
+    };
+    if(!dialog.open)dialog.showModal();
+  }
+  openUser(userId){
+    const user=(this.data.users||[]).find(item=>item.id===userId);if(!user)return;
+    const profile=(this.data.profiles||{})[userId]||{roles:[]};
+    const assigned=(profile.roles||[]).map(id=>(this.data.roles||[]).find(role=>role.id===id)).filter(Boolean);
+    const union=key=>[...new Set(assigned.flatMap(role=>role[key]||[]))].sort();
+    const effective={groups:union('groups'),floors:union('floors'),areas:union('areas'),types:union('types')};
+    const permissions=[['view','Zeitpläne ansehen'],['create','Zeitpläne erstellen'],['edit','Zeitpläne bearbeiten'],['delete','Zeitpläne löschen'],['toggle','Zeitpläne aktivieren/deaktivieren']];
+    const hasPermission=key=>assigned.some(role=>!!role.permissions?.[key]);
+    const dialog=this.querySelector('#access-dialog');
+    const roleChecks=(this.data.roles||[]).map(role=>'<label class="access-check"><input type="checkbox" value="'+esc(role.id)+'" '+((profile.roles||[]).includes(role.id)?'checked':'')+'><span>'+esc(role.name)+'</span></label>').join('')||'<span class="muted">Noch keine Rollen angelegt.</span>';
+    dialog.innerHTML='<h3>Benutzer: '+esc(user.name)+'</h3><p class="muted">Der Benutzer erbt alle Rechte seiner Rollen. Persönliche Einschränkungen gibt es nicht. Die folgenden Checkboxen zeigen je Dimension alle Freigaben aus den Rollen und sind schreibgeschützt. Die tatsächliche Freigabe erfordert weiterhin, dass Gruppe, Etage, Bereich und Typ innerhalb derselben Rolle passen.</p>'+this.checkSection('Zugewiesene Rollen','user-roles',roleChecks)+'<h4>Geerbte Entitätsfreigaben (nur Anzeige)</h4><div class="scope-grid">'+this.checkSection('Gruppen','user-groups',this.checkboxOptions(this.data.groups||[],'id','name',effective.groups))+this.checkSection('Etagen','user-floors',this.checkboxOptions([{floor_id:'__none__',name:'Ohne Etage'},...(this.data.floors||[])],'floor_id','name',effective.floors))+this.checkSection('Bereiche','user-areas',this.checkboxOptions([{area_id:'__none__',name:'Ohne Bereich'},...(this.data.areas||[])],'area_id','name',effective.areas))+this.checkSection('Entitätstypen','user-types',this.checkboxValues(this.data.types||[],effective.types))+'</div><h4>Geerbte Funktionsrechte (nur Anzeige)</h4><div class="permission-grid">'+permissions.map(([key,label])=>'<label><input type="checkbox" disabled '+(hasPermission(key)?'checked':'')+'> '+label+'</label>').join('')+'</div><div class="dialog-actions"><button id="user-cancel">Abbrechen</button><button id="user-save" class="primary">Rollenzuordnung speichern</button></div>';
+    ['user-groups','user-floors','user-areas','user-types'].forEach(id=>dialog.querySelectorAll('#'+id+' input').forEach(input=>input.disabled=true));
+    dialog.querySelectorAll('[data-check-all],[data-check-none]').forEach(button=>button.disabled=true);
+    dialog.querySelector('#user-cancel').onclick=()=>dialog.close();
+    dialog.querySelector('#user-save').onclick=async()=>{
+      try{const next=JSON.parse(JSON.stringify(this.data));next.profiles=next.profiles||{};next.profiles[userId]={roles:this.selectedChecks('user-roles')};await this.saveAccess({...next,users:next.profiles});dialog.close();}
+      catch(error){alert('Rollenzuordnung konnte nicht gespeichert werden: '+error.message);}
+    };
+    if(!dialog.open)dialog.showModal();
+  }
+  openAttendanceDevices(){
+    const dialog=this.querySelector('#attendance-dialog');
+    const available=(this.data.device_trackers||[]).slice().sort((a,b)=>(a.name||a.entity_id).localeCompare(b.name||b.entity_id,'de'));
+    const configured=this.data.attendance_device_trackers;
+    const availableIds=new Set(available.map(item=>item.entity_id));
+    const selected=new Set(configured===null||configured===undefined?available.map(item=>item.entity_id):configured.filter(id=>availableIds.has(id)));
+    dialog.innerHTML='<h3>Geräte für erweiterte Anwesenheit</h3><p class="muted">Wähle die DeviceTracker aus, die bei erweiterten Anwesenheitsbedingungen angeboten werden sollen. Personen aus Home Assistant bleiben unabhängig davon immer verfügbar.</p><label>Geräte suchen</label><input id="attendance-search" type="search" placeholder="Name oder Entity-ID"><div class="group-list-heading"><b>Ausgewählte Geräte</b><span id="attendance-count" class="group-count"></span></div><div id="attendance-devices" class="entity-checks"></div><div class="actions"><button id="attendance-all" type="button">Alle gefilterten auswählen</button><button id="attendance-none" type="button">Auswahl leeren</button></div><div class="actions"><button id="attendance-cancel">Abbrechen</button><button id="attendance-save">Liste speichern</button></div>';
+    const render=()=>{
+      const term=dialog.querySelector('#attendance-search').value.trim().toLocaleLowerCase('de');
+      const items=available.filter(item=>(item.name+' '+item.entity_id).toLocaleLowerCase('de').includes(term));
+      dialog.querySelector('#attendance-count').textContent=selected.size+' ausgewählt';
+      dialog.querySelector('#attendance-devices').innerHTML=items.map(item=>'<label class="entity-check"><input type="checkbox" data-attendance-device="'+esc(item.entity_id)+'" '+(selected.has(item.entity_id)?'checked':'')+'><span>'+esc(item.name)+'<small>'+esc(item.entity_id)+'</small></span></label>').join('')||'<p class="muted">Keine passenden DeviceTracker vorhanden.</p>';
+      dialog.querySelectorAll('[data-attendance-device]').forEach(control=>control.onchange=()=>{if(control.checked)selected.add(control.dataset.attendanceDevice);else selected.delete(control.dataset.attendanceDevice);dialog.querySelector('#attendance-count').textContent=selected.size+' ausgewählt';});
+      dialog.querySelector('#attendance-all').disabled=!items.length;
+    };
+    dialog.querySelector('#attendance-search').oninput=render;
+    dialog.querySelector('#attendance-all').onclick=()=>{const term=dialog.querySelector('#attendance-search').value.trim().toLocaleLowerCase('de');available.filter(item=>(item.name+' '+item.entity_id).toLocaleLowerCase('de').includes(term)).forEach(item=>selected.add(item.entity_id));render();};
+    dialog.querySelector('#attendance-none').onclick=()=>{selected.clear();render();};
+    dialog.querySelector('#attendance-cancel').onclick=()=>dialog.close();
+    dialog.querySelector('#attendance-save').onclick=async()=>{try{await this.saveAccess({...this.data,attendance_device_trackers:[...selected]});dialog.close();}catch(error){alert('Geräteliste konnte nicht gespeichert werden: '+error.message);}};
+    render();if(!dialog.open)dialog.showModal();
+  }
+  openGroup(groupId){
+    const existing=(this.data.groups||[]).find(item=>item.id===groupId);
+    const group=existing||{id:uid(),name:'',description:''};
+    const dialog=this.querySelector('#group-dialog');
+    const selected=new Set(Object.entries(this.data.entity_groups||{}).filter(([,ids])=>ids.includes(group.id)).map(([entity])=>entity));
+     dialog.innerHTML='<h3>'+(existing?'Gruppe bearbeiten':'Neue Entitätengruppe')+'</h3><label>Gruppenname</label><input id="group-name" maxlength="80" value="'+esc(group.name)+'"><label>Beschreibung</label><input id="group-description" maxlength="200" value="'+esc(group.description||'')+'"><div class="group-filters"><div><label>Etage</label><select id="group-floor"><option value="*">Alle Etagen</option><option value="__none__">Ohne Etage</option>'+this.multiOptions(this.data.floors||[],'floor_id','name',[])+'</select></div><div><label>Bereich</label><select id="group-area"><option value="*">Alle Bereiche</option><option value="__none__">Ohne Bereich</option>'+this.multiOptions(this.data.areas||[],'area_id','name',[])+'</select></div><div><label>Typ</label><select id="group-type"><option value="*">Alle Typen</option>'+(this.data.types||[]).map(type=>'<option value="'+esc(type)+'">'+esc(type)+'</option>').join('')+'</select></div></div><section class="group-selected-section"><div class="group-list-heading"><b>Bereits in dieser Gruppe</b><span id="group-selected-count" class="group-count">0 Entitäten</span></div><p class="muted">Diese Zuordnungen bleiben unabhängig von den Filtern immer sichtbar.</p><div id="group-selected" class="group-selected-list"></div><div class="actions"><button id="group-clear-selected" type="button">Alle Zuordnungen entfernen</button></div></section><section class="group-available-section"><div class="group-list-heading"><b>Weitere Entitäten hinzufügen</b><span id="group-available-count" class="group-count"></span></div><label>Entitäten suchen</label><input id="group-search" type="search" placeholder="Name oder Entity-ID"><div id="group-entities" class="entity-checks"></div><div class="actions"><button id="group-add-visible" type="button">Alle gefilterten hinzufügen</button></div></section><div class="actions"><button id="group-cancel">Abbrechen</button><button id="group-save">Gruppe speichern</button></div>';
+    const entityById=new Map((this.data.entities||[]).map(item=>[item.entity_id,item]));
+    const renderEntities=()=>{
+      const floor=dialog.querySelector('#group-floor').value,area=dialog.querySelector('#group-area').value,type=dialog.querySelector('#group-type').value,term=dialog.querySelector('#group-search').value.trim().toLocaleLowerCase('de');
+      const selectedItems=[...selected].map(id=>entityById.get(id)||{entity_id:id,name:id,domain:id.split('.')[0],area_id:null,floor_id:null}).sort((a,b)=>(a.name||a.entity_id).localeCompare(b.name||b.entity_id,'de'));
+      dialog.querySelector('#group-selected-count').textContent=selectedItems.length+' Entität'+(selectedItems.length===1?'':'en');
+      dialog.querySelector('#group-selected').innerHTML=selectedItems.map(item=>'<div class="group-selected-item"><span class="group-entity-info"><b>'+esc(item.name)+'</b><small>'+esc(item.entity_id)+' · '+esc(item.domain)+'</small></span><button type="button" class="group-remove-entity" data-remove-entity="'+esc(item.entity_id)+'" aria-label="Aus Gruppe entfernen">Entfernen</button></div>').join('')||'<p class="muted group-empty">Noch keine Entitäten zugeordnet.</p>';
+      dialog.querySelectorAll('[data-remove-entity]').forEach(button=>button.onclick=()=>{selected.delete(button.dataset.removeEntity);renderEntities();});
+      const items=(this.data.entities||[]).filter(item=>!selected.has(item.entity_id)&&(floor==='*'||(floor==='__none__'?!item.floor_id:item.floor_id===floor))&&(area==='*'||(area==='__none__'?!item.area_id:item.area_id===area))&&(type==='*'||item.domain===type)&&(!term||(item.name+' '+item.entity_id).toLocaleLowerCase('de').includes(term)));
+      dialog.querySelector('#group-available-count').textContent=items.length+' verfügbar';
+      dialog.querySelector('#group-entities').innerHTML=items.map(item=>'<label class="entity-check"><input type="checkbox" data-add-entity="'+esc(item.entity_id)+'"><span>'+esc(item.name)+'<small>'+esc(item.entity_id)+' · '+esc(item.domain)+'</small></span></label>').join('')||'<p class="muted">Keine weiteren passenden Entitäten. Prüfe gegebenenfalls die Filter oder die Suche.</p>';
+      dialog.querySelectorAll('[data-add-entity]').forEach(control=>control.onchange=()=>{if(control.checked){selected.add(control.dataset.addEntity);renderEntities();}});
+      dialog.querySelector('#group-add-visible').disabled=!items.length;
+      dialog.querySelector('#group-add-visible').textContent=items.length?'Alle '+items.length+' gefilterten hinzufügen':'Keine Treffer zum Hinzufügen';
+      dialog.querySelector('#group-clear-selected').disabled=!selected.size;
+    };
+    ['group-floor','group-area','group-type','group-search'].forEach(id=>dialog.querySelector('#'+id).addEventListener(id==='group-search'?'input':'change',renderEntities));
+    dialog.querySelector('#group-add-visible').onclick=()=>{
+      const floor=dialog.querySelector('#group-floor').value,area=dialog.querySelector('#group-area').value,type=dialog.querySelector('#group-type').value,term=dialog.querySelector('#group-search').value.trim().toLocaleLowerCase('de');
+      (this.data.entities||[]).filter(item=>!selected.has(item.entity_id)&&(floor==='*'||(floor==='__none__'?!item.floor_id:item.floor_id===floor))&&(area==='*'||(area==='__none__'?!item.area_id:item.area_id===area))&&(type==='*'||item.domain===type)&&(!term||(item.name+' '+item.entity_id).toLocaleLowerCase('de').includes(term))).forEach(item=>selected.add(item.entity_id));
+      renderEntities();
+    };
+    dialog.querySelector('#group-clear-selected').onclick=()=>{if(!selected.size)return;if(!confirm('Wirklich alle Entitäten aus dieser Gruppe entfernen?'))return;selected.clear();renderEntities();};
+    renderEntities();
+    ['group-floor','group-area','group-type','group-search'].forEach(id=>this.querySelector('#'+id).addEventListener(id==='group-search'?'input':'change',renderEntities));
+    renderEntities();
+    dialog.querySelector('#group-cancel').onclick=()=>dialog.close();
+    dialog.querySelector('#group-save').onclick=async()=>{
+      try{
+        const name=dialog.querySelector('#group-name').value.trim();if(!name)throw new Error('Bitte einen Gruppennamen eingeben.');
+        const next=JSON.parse(JSON.stringify(this.data));
+        const idx=next.groups.findIndex(item=>item.id===group.id);
+        const value={id:group.id,name,description:dialog.querySelector('#group-description').value.trim()};
+        if(idx>=0)next.groups[idx]=value;else next.groups.push(value);
+        Object.keys(next.entity_groups).forEach(entity=>{next.entity_groups[entity]=next.entity_groups[entity].filter(id=>id!==group.id);if(!next.entity_groups[entity].length)delete next.entity_groups[entity];});
+        selected.forEach(entity=>{next.entity_groups[entity]=[...new Set([...(next.entity_groups[entity]||[]),group.id])];});
+        await this.ws({type:'zeitplan/access_save',access_control:{groups:next.groups,entity_groups:next.entity_groups,users:next.profiles||{},roles:next.roles||[],attendance_device_trackers:next.attendance_device_trackers??null}});
+        dialog.close();await this.refresh();
+      }catch(error){alert('Gruppe konnte nicht gespeichert werden: '+error.message);}
+    };
+    if(!dialog.open)dialog.showModal();
+  }
+}
+
+class ZeitplanRolesCard extends ZeitplanAccessCard {}
+if(!customElements.get('zeitplan-roles-card'))customElements.define('zeitplan-roles-card',ZeitplanRolesCard);
+class ZeitplanGroupsCard extends ZeitplanAccessCard {
+  render(){ this.renderGroups(); }
+}
+if(!customElements.get('zeitplan-groups-card'))customElements.define('zeitplan-groups-card',ZeitplanGroupsCard);
+
+class ZeitplanSeasonCard extends ZeitplanCard {
+  async refresh() {
+    try {
+      this.data=await this.ws({type:"zeitplan/list"});
+      if(this.querySelector('dialog[open]')) { this._pendingRender=true; return; }
+      this._pendingRender=false;
+      this.render();
+    } catch(e) {
+      this.innerHTML='<ha-card><div style="padding:16px">Saison-Katalog nicht erreichbar: '+esc(e.message)+'</div></ha-card>';
+    }
+  }
+  render() {
+    const settings=this.data?.season_settings||{christian_enabled:true,islamic_enabled:false,german_enabled:false,islamic_convention:"umm_al_qura",islamic_offset:0};
+    const preview=this.data?.season_preview||[];
+    const allDays=this.data?.season_days||[];
+    const days=allDays.filter(item=>item.calendar==='custom'||(item.calendar==='christian'&&settings.christian_enabled)||(item.calendar==='islamic'&&settings.islamic_enabled)||(item.calendar==='german'&&settings.german_enabled));
+    const isAdmin=!!this.data?.access_profile?.admin;
+    const conventionOptions=[["umm_al_qura","Umm al-Qura"],["diyanet","Diyanet (Näherung)"],["tabular","Islamisch-tabellarisch"]];
+    this.innerHTML='<ha-card header="Zeitplan – Verwaltung – Saisonale Tage"><div class="season-card-body"><p class="muted-note">Christliche, islamische und deutsche Feiertage lassen sich unabhängig aktivieren. Eigene Einträge bleiben immer verfügbar.</p><section class="season-settings"><label><input id="christian-enabled" type="checkbox" '+(settings.christian_enabled?'checked':'')+'> Christlichen Kalender verwenden</label><label><input id="islamic-enabled" type="checkbox" '+(settings.islamic_enabled?'checked':'')+'> Islamischen Kalender verwenden</label><label><input id="german-enabled" type="checkbox" '+(settings.german_enabled?'checked':'')+'> Deutsche Feiertage verwenden</label><div id="islamic-options" '+(!settings.islamic_enabled?'hidden':'')+'><label>Islamische Kalenderberechnung</label><select id="islamic-convention">'+conventionOptions.map(([v,n])=>'<option value="'+v+'" '+(settings.islamic_convention===v?'selected':'')+'>'+n+'</option>').join('')+'</select><label>Korrektur in Tagen (−2 bis +2)</label><select id="islamic-offset">'+[-2,-1,0,1,2].map(n=>'<option value="'+n+'" '+(settings.islamic_offset===n?'selected':'')+'>'+((n>0?'+':'')+n)+' Tage</option>').join('')+'</select><p class="muted-note">Hinweis: Diyanet wird hier näherungsweise auf Basis von Umm al-Qura mit der gewählten Tageskorrektur abgebildet. Für verbindliche Festtage bitte den örtlich bekanntgegebenen Termin prüfen.</p></div><button id="save-season-settings" type="button" '+(isAdmin?'':'disabled')+'>Kalendereinstellungen speichern</button></section><div class="season-card-toolbar"><b>Kalendertermine</b><span><button id="season-reload" type="button">↻ Aktualisieren</button><button id="manage-season-days" type="button" '+(isAdmin?'':'disabled')+'>Tage verwalten</button></span></div><div class="season-preview">'+(preview.length?preview.slice(0,30).map(x=>'<div class="season-preview-row"><span>'+esc(x.name)+'</span><b>'+new Date(x.date+'T12:00:00').toLocaleDateString('de-DE')+'</b></div>').join(''):'<p class="muted-note">Keine aktiven saisonalen Tage oder keine kommenden Termine.</p>')+'</div><p class="muted-note">'+days.length+' aktive Einträge im zentralen Katalog · '+days.filter(x=>x.calendar==='christian').length+' christlich · '+days.filter(x=>x.calendar==='islamic').length+' islamisch · '+days.filter(x=>x.calendar==='german').length+' deutsch</p></div><dialog id="dialog" class="dialog"></dialog><style>:host{display:block;color:var(--primary-text-color)}.season-card-body{padding:14px}.season-settings{padding:12px;border:1px solid var(--divider-color);border-radius:12px;background:var(--secondary-background-color)}.season-settings label{display:flex;align-items:center;gap:8px;margin:9px 0;font-size:13px}.season-settings input[type=checkbox]{width:18px;height:18px;accent-color:var(--primary-color)}.season-settings select{width:100%;box-sizing:border-box;padding:9px;border:1px solid var(--divider-color);border-radius:9px;background:var(--card-background-color);color:var(--primary-text-color)}.season-settings button,.season-card-toolbar button{border:0;border-radius:18px;padding:9px 13px;background:var(--primary-color);color:var(--text-primary-color,#fff);cursor:pointer;margin-top:8px}.season-card-toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:16px;padding:8px 0;border-bottom:1px solid var(--divider-color)}.season-card-toolbar>span{display:flex;gap:7px;flex-wrap:wrap}.season-preview-row,.season-day-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 2px;border-bottom:1px solid var(--divider-color)}.season-day-row small{display:block;color:var(--secondary-text-color);font-size:11px}.season-day-row button{margin-left:5px}.muted-note{color:var(--secondary-text-color);font-size:12px;line-height:1.45}.dialog{box-sizing:border-box;width:min(760px,calc(100vw - 20px));max-height:92vh;margin:auto;padding:18px;border:1px solid var(--divider-color);border-radius:18px;background:var(--card-background-color);color:var(--primary-text-color);overflow:auto}.dialog::backdrop{background:rgba(0,0,0,.48)}.dialog label{display:block;margin:9px 0 4px;font-size:12px;color:var(--secondary-text-color)}.dialog input,.dialog select{box-sizing:border-box;width:100%;padding:8px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color)}.dialog button{border:0;border-radius:18px;padding:8px 12px;background:var(--secondary-background-color);color:var(--primary-text-color);cursor:pointer}.editor-title{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.editor-title h3{margin:0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.season-day-list{max-height:260px;overflow:auto}.season-day-row{align-items:center}.season-day-row span:first-child{min-width:0}.season-day-row button{font-size:11px}.season-day-row button[data-season-delete]{color:var(--error-color)}#sd-fields{margin-top:8px}@media(max-width:520px){.grid{grid-template-columns:1fr}.season-day-row{align-items:flex-start;flex-direction:column}.season-day-row span:last-child{display:flex;gap:6px}.season-card-toolbar{align-items:flex-start;flex-direction:column}.season-card-toolbar>span{width:100%}.season-card-toolbar>span button{flex:1}}</style><style>'+CARD_DESIGN_SYSTEM+'</style></ha-card>';
+    this.querySelector('#islamic-enabled').onchange=ev=>{this.querySelector('#islamic-options').hidden=!ev.target.checked;};
+    this.querySelector('#save-season-settings').onclick=async()=>{
+      try{
+        const next={christian_enabled:this.querySelector('#christian-enabled').checked,islamic_enabled:this.querySelector('#islamic-enabled').checked,german_enabled:this.querySelector('#german-enabled').checked,islamic_convention:this.querySelector('#islamic-convention').value,islamic_offset:Number(this.querySelector('#islamic-offset').value)};
+        await this.ws({type:'zeitplan/season_settings_save',settings:next});await this.refresh();
+      }catch(e){alert('Kalendereinstellungen konnten nicht gespeichert werden: '+e.message);}
+    };
+    this.querySelector('#season-reload').onclick=()=>this.refresh();
+    this.querySelector('#manage-season-days').onclick=()=>this.openSeasonDays();
+    this.querySelector('#dialog').addEventListener('close',()=>{if(this._pendingRender){this._pendingRender=false;this.render();}});
+  }
+}
+if(!customElements.get('zeitplan-season-card'))customElements.define('zeitplan-season-card',ZeitplanSeasonCard);
+
+class ZeitplanCalendarCard extends ZeitplanCard { static getStubConfig() { return {title:'Zeitplan – Kalender',grid_options:{columns:'full'}}; } setConfig(config) { super.setConfig({...config,title:config?.title||'Zeitplan – Kalender',card_view:'calendar'}); } }
+
+class ZeitplanEntitiesCard extends ZeitplanCard {
+  static getStubConfig() { return {title:'Zeitplan – Übersicht – Verwendete Zielentitäten'}; }
+  setConfig(config) { super.setConfig({...config,title:config?.title||'Zeitplan – Übersicht – Verwendete Zielentitäten',card_view:'entities'}); }
+  render() {
+    this.captureDisclosureState();
+    if(this.data?.access_configured===false) {
+      this.innerHTML='<ha-card header="'+esc(this.config.title||'Zeitplan – Übersicht – Verwendete Zielentitäten')+'"><div style="padding:16px">Für deinen Home-Assistant-Benutzer ist noch kein Berechtigungsprofil eingerichtet. Bitte wende dich an einen Administrator.</div></ha-card>';
+      return;
+    }
+    const schedules=this.data?.schedules||[];
+    const profile=this.data?.access_profile||{},permissions=profile.permissions||{};
+    const entityFilter=this._usedEntityFilter||'*',statusFilter=this._usedStatusFilter||'*',typeFilter=this._usedTypeFilter||'*',areaFilter=this._usedAreaFilter||'*',floorFilter=this._usedFloorFilter||'*',groupFilter=this._usedGroupFilter||'*';
+    this._accessPermissions={canCreate:!!(profile.admin||permissions.create),canEdit:!!(profile.admin||permissions.edit),canDelete:!!(profile.admin||permissions.delete),canToggle:!!(profile.admin||permissions.toggle)};
+    const groups=new Map();
+    schedules.forEach(schedule=>(schedule.targets||[]).forEach(target=>{
+      const id=target.entity_id;
+      if(!id)return;
+      if(!groups.has(id))groups.set(id,[]);
+      if(!groups.get(id).some(item=>item.id===schedule.id))groups.get(id).push(schedule);
+    }));
+    const targetValueHtml=(target)=>{
+      const entityId=target.entity_id||'',domain=entityId.split('.')[0],service=target.service||'',data=target.service_data||{};
+      const value=(key)=>data[key]!==undefined&&data[key]!==null?data[key]:null;
+      let label=target.value_label||service,kind='neutral',icon='◆';
+      if(['light','switch','input_boolean'].includes(domain)||service.endsWith('.turn_on')||service.endsWith('.turn_off')){
+        if(service.endsWith('.turn_on')){label='EIN';kind='on';icon=domain==='light'?'☀':'●';}
+        else if(service.endsWith('.turn_off')){label='AUS';kind='off';icon='○';}
+      }
+      if(domain==='light'&&value('brightness_pct')!==null){label='EIN · Helligkeit '+value('brightness_pct')+' %';kind='light';icon='☀';}
+      if(domain==='climate'){
+        if(service==='climate.set_temperature'&&value('temperature')!==null){label='Solltemperatur '+value('temperature')+' °C';kind='climate';icon='♨';}
+        else if(service==='climate.set_hvac_mode'&&value('hvac_mode')!==null){label='Betriebsart: '+value('hvac_mode');kind='climate';icon='♨';}
+        else if(service==='climate.turn_off'){label='AUS';kind='off';icon='○';}
+      }
+      if(domain==='cover'){
+        if(service==='cover.open_cover'){label='ÖFFNEN';kind='cover';icon='↥';}
+        else if(service==='cover.close_cover'){label='SCHLIESSEN';kind='off';icon='↧';}
+        else if(service==='cover.stop_cover'){label='STOPP';kind='neutral';icon='Ⅱ';}
+        else if(service==='cover.set_cover_position'&&value('position')!==null){label='Position '+value('position')+' %';kind='cover';icon='↕';}
+      }
+      if(domain==='fan'){
+        if(service==='fan.turn_on'){label='EIN';kind='on';icon='◉';}
+        else if(service==='fan.turn_off'){label='AUS';kind='off';icon='○';}
+        else if(service==='fan.set_percentage'&&value('percentage')!==null){label='Drehzahl '+value('percentage')+' %';kind='fan';icon='◉';}
+        else if(service==='fan.set_preset_mode'&&value('preset_mode')!==null){label='Modus: '+value('preset_mode');kind='fan';icon='◉';}
+      }
+      if(domain==='media_player'){
+        if(service==='media_player.turn_on'){label='EIN';kind='on';icon='▶';}
+        else if(service==='media_player.turn_off'){label='AUS';kind='off';icon='○';}
+        else if(service==='media_player.media_play_pause'){label='WIEDERGABE / PAUSE';kind='media';icon='Ⅱ';}
+        else if(service==='media_player.volume_set'&&value('volume_level')!==null){label='Lautstärke '+Math.round(Number(value('volume_level'))*100)+' %';kind='media';icon='♪';}
+      }
+      if(domain==='lock'){
+        if(service==='lock.lock'){label='VERRIEGELT';kind='on';icon='🔒';}
+        else if(service==='lock.unlock'){label='ENTRIEGELT';kind='off';icon='🔓';}
+      }
+      if(['number','input_number'].includes(domain)&&value('value')!==null){label='Sollwert '+value('value');kind='numeric';icon='↗';}
+      if(['select','input_select'].includes(domain)&&value('option')!==null){label='Auswahl: '+value('option');kind='select';icon='◆';}
+      if(domain==='input_text'&&value('value')!==null){label='Text: '+value('value');kind='select';icon='✎';}
+      if(domain==='scene'||domain==='script'||domain==='button'){kind='select';icon='◆';}
+      return '<div class="used-target-value '+kind+'"><span class="used-target-icon" aria-hidden="true">'+icon+'</span><span class="used-target-copy"><small>'+esc(this.stateName(entityId))+'</small><b>'+esc(label)+'</b></span></div>';
+    };
+    const groupOptions=(this.data?.groups||[]).length>1?'<label>Gruppe <select id="used-group"><option value="*">Alle Gruppen</option>'+(this.data.groups||[]).map(item=>'<option value="'+esc(item.id)+'" '+(item.id===groupFilter?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select></label>':'';
+    const usedEntities=[...groups.keys()].sort((a,b)=>this.stateName(a).localeCompare(this.stateName(b),'de'));
+    const usedFilters='<div class="filters"><label>Entität <select id="used-entity"><option value="*">Alle Entitäten</option>'+usedEntities.map(id=>'<option value="'+esc(id)+'" '+(id===entityFilter?'selected':'')+'>'+esc(this.stateName(id))+'</option>').join('')+'</select></label><label>Status <select id="used-status"><option value="*">Alle</option><option value="active" '+(statusFilter==='active'?'selected':'')+'>Aktiv</option><option value="inactive" '+(statusFilter==='inactive'?'selected':'')+'>Deaktiviert</option></select></label><label>Typ <select id="used-type"><option value="*">Alle Typen</option>'+[...new Set(usedEntities.map(id=>id.split('.')[0]))].sort().map(v=>'<option value="'+esc(v)+'" '+(v===typeFilter?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label><label>Bereich <select id="used-area"><option value="*">Alle Bereiche</option><option value="__none__" '+(areaFilter==='__none__'?'selected':'')+'>Ohne Bereich</option>'+(this.data?.areas||[]).map(item=>'<option value="'+esc(item.area_id)+'" '+(item.area_id===areaFilter?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select></label><label>Etage <select id="used-floor"><option value="*">Alle Etagen</option><option value="__none__" '+(floorFilter==='__none__'?'selected':'')+'>Ohne Etage</option>'+(this.data?.floors||[]).map(item=>'<option value="'+esc(item.floor_id)+'" '+(item.floor_id===floorFilter?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select></label>'+groupOptions+'</div>';
+    const rows=usedEntities.filter(entityId=>{const domain=entityId.split('.')[0],area=(this.data?.entity_areas||{})[entityId]||'__none__',floor=(this.data?.entity_floors||{})[entityId]||'__none__',assigned=(this.data?.entity_groups||{})[entityId]||[];return (entityFilter==='*'||entityId===entityFilter)&&(typeFilter==='*'||domain===typeFilter)&&(areaFilter==='*'||area===areaFilter)&&(floorFilter==='*'||floor===floorFilter)&&(groupFilter==='*'||assigned.includes(groupFilter));}).map(entityId=>{
+      const items=groups.get(entityId).filter(schedule=>statusFilter==='*'||(statusFilter==='active'?schedule.enabled:!schedule.enabled));
+      if(!items.length)return '';
+      const ordered=this.sortSchedules(items);
+      const series=ordered.map(schedule=>{const badges=this.conditionBadges(schedule);const icons=badges?'<span class="used-series-condition-icons">'+badges+'</span>':'';return '<details class="used-entity-series" data-disclosure-key="used-series:'+esc(entityId)+':'+esc(schedule.id)+'"><summary><span class="used-series-title"><b>'+esc(schedule.name)+'</b><small>'+(schedule.enabled?'● Aktiv':'○ Deaktiviert')+'</small></span>'+icons+'<span class="used-series-chevron" aria-hidden="true">⌄</span></summary><div class="used-series-content">'+this.scheduleHtml(schedule,entityId,true,true)+'</div></details>';}).join('');
+      return '<details class="used-entity" data-disclosure-key="used-entity:'+esc(entityId)+'"><summary><div class="used-entity-title"><b>'+esc(this.stateName(entityId))+'</b><small>'+esc(entityId)+'</small></div><span class="used-entity-summary-meta"><span class="used-entity-count">'+items.length+' '+(items.length===1?'Serie':'Serien')+'</span><span class="used-entity-chevron" aria-hidden="true">⌄</span></span></summary><div class="used-entity-content">'+series+'</div></details>';
+    }).join('');
+    const css=':host{display:block;color:var(--primary-text-color)}.used-entities-body{padding:12px 14px}.used-entity{display:block;margin:0 0 11px;border:1px solid var(--divider-color);border-radius:14px;background:var(--card-background-color);overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.07)}.used-entity>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 15px;cursor:pointer;list-style:none;background:var(--secondary-background-color)}.used-entity>summary::-webkit-details-marker,.used-entity-series>summary::-webkit-details-marker{display:none}.used-entity-title{display:flex;flex-direction:column;min-width:0;gap:3px}.used-entity-title b{display:block;font-size:15px}.used-entity-title small{display:block;color:var(--secondary-text-color);font-size:11px;overflow-wrap:anywhere}.used-entity-summary-meta{display:flex;align-items:center;gap:10px;flex-shrink:0}.used-entity-count,.used-entity-status{white-space:nowrap;font-size:11px;color:var(--secondary-text-color)}.used-entity-chevron,.used-series-chevron{font-size:20px;line-height:1;color:var(--secondary-text-color);transition:transform .15s ease}.used-entity[open]>summary{border-bottom:1px solid var(--divider-color)}.used-entity[open] .used-entity-chevron,.used-entity-series[open] .used-series-chevron{transform:rotate(180deg)}.used-entity-content{display:flex;flex-direction:column;gap:9px;padding:11px}.used-entity-series{display:block;border:1px solid var(--divider-color);border-radius:11px;background:var(--card-background-color);overflow:hidden}.used-entity-series>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;cursor:pointer;list-style:none;background:var(--secondary-background-color)}.used-series-title{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}.used-series-condition-icons{display:flex;align-items:center;gap:5px;flex-shrink:0}.used-series-condition-icons .zp-condition-badge{display:inline-grid;place-items:center;width:27px;height:27px;padding:0;border-radius:8px;background:var(--card-background-color)}.used-series-condition-icons .zp-condition-badge>span:not([aria-hidden="true"]){display:none}.used-series-title b{font-size:13px;overflow-wrap:anywhere}.used-series-title small{font-size:11px;color:var(--secondary-text-color)}.used-entity-series[open]>summary{border-bottom:1px solid var(--divider-color)}.used-series-content{padding:11px 12px}.used-series-content>.item>.head{display:none}.used-entity-series{margin:10px 0 0 10px;padding:10px 0 2px 12px;border-left:2px solid var(--divider-color)}.used-other-targets{margin:9px 0 0;border:1px solid var(--divider-color);border-radius:11px;background:var(--secondary-background-color);overflow:hidden}.used-other-targets>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;cursor:pointer;list-style:none;font-size:12px;font-weight:650;color:var(--primary-text-color)}.used-other-targets>summary::-webkit-details-marker{display:none}.used-other-chevron{font-size:18px;transition:transform .15s ease}.used-other-targets[open] .used-other-chevron{transform:rotate(180deg)}.used-other-targets-list{display:flex;flex-direction:column;gap:7px;padding:0 10px 10px;border-top:1px solid var(--divider-color)}.used-other-targets-list .used-target-value{margin:7px 0 0}@media(max-width:600px){.used-entity-series{margin-left:0;padding-left:0;border-left:0}.used-target-value{width:100%;box-sizing:border-box}}.used-target-slot{display:flex;flex-direction:column;gap:7px;margin:9px 0 10px}.used-target-slot .used-target-value{margin:0}.used-target-value{display:flex;box-sizing:border-box;width:100%;min-width:0;align-items:center;gap:11px;margin:0 0 10px;padding:11px 13px;border:1px solid var(--divider-color);border-left:4px solid var(--primary-color);border-radius:11px;background:var(--secondary-background-color)}.used-target-icon{display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;border-radius:9px;background:color-mix(in srgb,var(--primary-color) 13%,transparent);font-size:17px;font-weight:800}.used-target-copy{display:flex;flex-direction:column;gap:2px;min-width:0}.used-target-copy small{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--secondary-text-color)}.used-target-copy b{font-size:15px;line-height:1.3;overflow-wrap:anywhere}.used-target-value.on{border-left-color:#168447;background:color-mix(in srgb,#168447 9%,var(--card-background-color))}.used-target-value.on .used-target-icon{color:#168447;background:color-mix(in srgb,#168447 16%,transparent)}.used-target-value.off{border-left-color:#cf4545;background:color-mix(in srgb,#cf4545 9%,var(--card-background-color))}.used-target-value.off .used-target-icon{color:#cf4545;background:color-mix(in srgb,#cf4545 16%,transparent)}.used-target-value.light{border-left-color:#d69b16;background:color-mix(in srgb,#e4ad27 11%,var(--card-background-color))}.used-target-value.light .used-target-icon{color:#b47c00;background:color-mix(in srgb,#e4ad27 18%,transparent)}.used-target-value.climate{border-left-color:#df7138;background:color-mix(in srgb,#df7138 10%,var(--card-background-color))}.used-target-value.climate .used-target-icon{color:#c45c28;background:color-mix(in srgb,#df7138 17%,transparent)}.used-target-value.cover,.used-target-value.fan,.used-target-value.media,.used-target-value.select,.used-target-value.numeric{border-left-color:#3979c6;background:color-mix(in srgb,#3979c6 9%,var(--card-background-color))}.used-target-value.cover .used-target-icon,.used-target-value.fan .used-target-icon,.used-target-value.media .used-target-icon,.used-target-value.select .used-target-icon,.used-target-value.numeric .used-target-icon{color:#3979c6;background:color-mix(in srgb,#3979c6 16%,transparent)}.used-entity-series .item{border:0;padding:0}.used-entity-series .targets{display:none}.used-entity-series .head{align-items:flex-start}.used-entity-series .actions{margin-top:10px}.used-entity-series-head{align-items:flex-start}.used-entity-series-head b{font-size:13px}.used-entity-status.enabled{color:var(--success-color,#168447)}.used-entity-open{flex-shrink:0;border:0;border-radius:16px;padding:7px 10px;background:var(--primary-color);color:var(--text-primary-color,#fff);font-size:11px;cursor:pointer}.used-entity-meta,.used-entity-condition{margin-top:6px;font-size:12px;line-height:1.45;overflow-wrap:anywhere}.used-entity-meta{color:var(--secondary-text-color)}.used-entity-condition{color:var(--primary-text-color)}.used-entity-condition b{font-weight:650}';
+    const toolbar='<div class="toolbar">'+(this._accessPermissions.canCreate?'<button id="add">＋ Zeitplan</button>':'')+'<button id="reload">↻ Aktualisieren</button></div>';
+    this.innerHTML='<ha-card header="'+esc(this.config.title||'Verwendete Zielentitäten')+'">'+toolbar+usedFilters+'<div class="used-entities-body">'+(rows||'<p class="muted">Keine Zielentitäten für die gewählten Filter gefunden.</p>')+'</div><dialog id="dialog" class="dialog"></dialog><dialog id="entityPicker" class="dialog entity-picker-dialog"></dialog><style>'+css+CARD_STYLES+CARD_DESIGN_SYSTEM+'</style></ha-card>';
+    this.restoreDisclosureState();
+    this.querySelector('#reload').onclick=()=>this.refresh();
+    for(const [id,key] of [['used-entity','_usedEntityFilter'],['used-status','_usedStatusFilter'],['used-type','_usedTypeFilter'],['used-area','_usedAreaFilter'],['used-floor','_usedFloorFilter'],['used-group','_usedGroupFilter']]){const control=this.querySelector('#'+id);if(control)control.onchange=e=>{this[key]=e.target.value;this.render();};}
+    const addButton=this.querySelector('#add');if(addButton)addButton.onclick=()=>this.openEditor();
+    this.querySelectorAll('.used-entity-series .item').forEach(el=>{
+      const schedule=schedules.find(item=>item.id===el.dataset.id);if(!schedule)return;
+      const toggle=el.querySelector('.toggle');if(toggle)toggle.onclick=async()=>{await this.ws({type:'zeitplan/toggle',schedule_id:schedule.id,enabled:!schedule.enabled});await this.refresh();};
+      const edit=el.querySelector('.edit');if(edit)edit.onclick=()=>this.openEditor(schedule);
+      const copy=el.querySelector('.copy');if(copy)copy.onclick=()=>{const clone=JSON.parse(JSON.stringify(schedule));clone.id=uid();clone.name+=' (Kopie)';this.openEditor(clone);};
+      const remove=el.querySelector('.delete');if(remove)remove.onclick=async()=>{if(confirm('Zeitplan wirklich löschen?')){await this.ws({type:'zeitplan/delete',schedule_id:schedule.id});await this.refresh();}};
+    });
+    const dialog=this.querySelector('#dialog');
+    dialog.addEventListener('close',()=>{if(this._pendingRender){this._pendingRender=false;this.render();}});
+  }
+}
+if(!customElements.get('zeitplan-entities-card'))customElements.define('zeitplan-entities-card',ZeitplanEntitiesCard);
+
+class ZeitplanSchedulesCard extends ZeitplanCard { static getStubConfig() { return {title:'Zeitplan – Übersicht – Alle Zeitpläne'}; } setConfig(config) { super.setConfig({...config,title:config?.title||'Zeitplan – Übersicht – Alle Zeitpläne',card_view:'schedules'}); } }
+class ZeitplanHistoryCard extends ZeitplanCard { static getStubConfig() { return {title:'Zeitplan – Übersicht – Ausführungsprotokoll'}; } setConfig(config) { super.setConfig({...config,title:config?.title||'Zeitplan – Übersicht – Ausführungsprotokoll',card_view:'history'}); } }
+if(!customElements.get('zeitplan-calendar-card'))customElements.define('zeitplan-calendar-card',ZeitplanCalendarCard);
+if(!customElements.get('zeitplan-schedules-card'))customElements.define('zeitplan-schedules-card',ZeitplanSchedulesCard);
+if(!customElements.get('zeitplan-history-card'))customElements.define('zeitplan-history-card',ZeitplanHistoryCard);
+
+class ZeitplanCardEditor extends HTMLElement {
+  setConfig(config) { this.config=config||{}; this.render(); }
+  set hass(hass) {
+    this._hass=hass;
+    // Keep ha-form and its active entity/area selector alive. Rebuilding the
+    // editor on every HA state update closes the selector before a choice.
+    const form=this.querySelector('ha-form');
+    if(form){form.hass=hass;return;}
+    this.render();
+  }
+  connectedCallback() { this.render(); }
+  render() {
+    if(!this._hass) return;
+    this.innerHTML='<ha-form></ha-form>';
+    const form=this.querySelector('ha-form');
+    form.hass=this._hass;
+    form.data={title:this.config?.title||'Zeitsteuerung',default_area:this.config?.default_area||''};
+    form.schema=[
+      {name:'title',label:'Titel',selector:{text:{}}},
+      {name:'default_area',label:'Bereich beim Öffnen vorauswählen',selector:{area:{}}}
+    ];
+    form.computeLabel=schema=>schema.label||schema.name;
+    form.addEventListener('value-changed',ev=>{
+      ev.stopPropagation();
+      const config={...this.config,title:ev.detail.value.title||'Zeitsteuerung',default_area:ev.detail.value.default_area||''};
+      this.config=config;
+      this.dispatchEvent(new CustomEvent('config-changed',{detail:{config},bubbles:true,composed:true}));
+    });
+  }
+}
+if(!customElements.get('zeitplan-card-editor'))customElements.define('zeitplan-card-editor',ZeitplanCardEditor);
+
+window.customCards=window.customCards||[];
+window.customCards.push({type:'zeitplan-calendar-card',name:'Zeitplan – Kalender',description:'Hauptkarte: zentrale Kalenderansicht zum Anzeigen, Erstellen und Verwalten deiner Zeitpläne.'});
+window.customCards.push({type:'zeitplan-entities-card',name:'Zeitplan – Übersicht – Verwendete Zielentitäten',description:'Übersicht: zeigt verwendete Zielentitäten und die zugehörigen Serien mit Wiederholungen und Bedingungen.'});
+window.customCards.push({type:'zeitplan-schedules-card',name:'Zeitplan – Übersicht – Alle Zeitpläne',description:'Übersicht: zeigt alle Zeitpläne mit Details und ermöglicht Filtern, Erstellen und Bearbeiten.'});
+window.customCards.push({type:'zeitplan-history-card',name:'Zeitplan – Übersicht – Ausführungsprotokoll',description:'Übersicht: dokumentiert vergangene Ausführungen, Ergebnisse und Status.'});
+window.customCards.push({type:'zeitplan-season-card',name:'Zeitplan – Verwaltung – Saisonale Tage',description:'Verwaltung: konfiguriert Kalenderquellen und pflegt saisonale sowie eigene Kalendertage.'});
+
+window.customCards.push({type:'zeitplan-roles-card',name:'Zeitplan – Verwaltung – Rollen und Benutzer',description:'Verwaltung: ordnet Benutzerrollen zu und verwaltet die dazugehörigen Berechtigungen.'});
+window.customCards.push({type:'zeitplan-groups-card',name:'Zeitplan – Verwaltung – Entitätengruppen',description:'Verwaltung: erstellt Entitätengruppen und ordnet Home-Assistant-Entitäten zu.'});

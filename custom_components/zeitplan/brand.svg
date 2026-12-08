@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">ha-Zeitplan</title>
+  <rect width="128" height="128" rx="26" fill="#16324f"/>
+  <circle cx="59" cy="67" r="36" fill="none" stroke="#f7f9fc" stroke-width="8"/>
+  <path d="M59 45v23l17 10" fill="none" stroke="#f7f9fc" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="59" cy="67" r="4.5" fill="#f7f9fc"/>
+  <circle cx="94" cy="29" r="10" fill="#ffc857"/>
+  <path d="M94 12v-5M94 51v-5M77 29h-5M116 29h-5M82 17l-4-4M110 45l-4-4M106 17l4-4" stroke="#ffc857" stroke-width="4" stroke-linecap="round"/>
+  <path d="M21 100h20l9 10h27l9-10h21" fill="none" stroke="#42d6c5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="21" cy="100" r="6" fill="#42d6c5"/>
+  <circle cx="50" cy="110" r="6" fill="#42d6c5"/>
+  <circle cx="86" cy="100" r="6" fill="#42d6c5"/>
+  <circle cx="107" cy="100" r="6" fill="#42d6c5"/>
+</svg>

@@ -1,0 +1,49 @@
+name: Publish release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "custom_components/zeitplan/manifest.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Manuelle Veröffentlichungen sind ausschließlich von main erlaubt.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Read integration version
+        id: meta
+        shell: bash
+        run: |
+          VERSION="$(python -c 'import json; print(json.load(open("custom_components/zeitplan/manifest.json", encoding="utf-8"))["version"])')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Create immutable release tag
+        shell: bash
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null 2>&1; then
+            echo "::error::Release tag $VERSION already exists. Release tags are immutable and must never be overwritten."
+            exit 1
+          fi
+          git tag "$VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/$VERSION"
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.version }}
+          name: Zeitplan ${{ steps.meta.outputs.version }}
+          body: |
+            Erstes Release von ha-Zeitplan unter der GNU Affero General Public License v3.0 (AGPL-3.0-only).
+
+            Lizenztext: LICENSE
+            Hinweise zu Drittanbieter-Komponenten: THIRD_PARTY_NOTICES.md
+          make_latest: true
+          fail_on_unmatched_files: false
