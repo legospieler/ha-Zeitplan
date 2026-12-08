@@ -4,6 +4,8 @@
 
 **Flexible Zeitsteuerung mit Bedingungen, Kalendern und Benutzerrechten**
 
+[![Open ha-Zeitplan in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=legospieler&repository=ha-zeitplan&category=integration)
+
 Eine eigenständige lokale Home-Assistant-Integration, mit der sich wiederkehrende und einmalige Aktionen zentral planen, prüfen und verwalten lassen.
 
 [Installation](#installation) · [Funktionen](#funktionen) · [Bedingungen](#bedingungen) · [Lovelace-Karten](#lovelace-karten) · [Rollen & Rechte](#rollen--und-rechteverwaltung) · [Saisonale Tage](#saisonale-tage) · [Sicherheit](#sicherheit-und-fehlerbehandlung)
@@ -339,6 +341,8 @@ Das Ausführungsprotokoll ist auf die letzten 1.000 Einträge begrenzt.
 
 ## Installation
 
+<!-- ha-marketplace:exclude-start -->
+
 ### Installation über den Home-Assistant-Marketplace
 
 Der Marketplace ist ab Home Assistant 2026.11 direkt integriert. Eine separate HACS-Installation ist dafür nicht erforderlich.
@@ -377,6 +381,7 @@ Die JavaScript-Ressource lautet:
 ~~~
 
 Ressourcentyp: **JavaScript-Modul**.
+<!-- ha-marketplace:exclude-end -->
 
 ## Sicherer erster Test
 
