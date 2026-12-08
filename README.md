@@ -339,17 +339,21 @@ Das Ausführungsprotokoll ist auf die letzten 1.000 Einträge begrenzt.
 
 ## Installation
 
-### Installation über HACS
+### Installation über den Home-Assistant-Marketplace
 
-1. HACS öffnen und zu **Integrationen** wechseln.
-2. Über das Drei-Punkte-Menü **Benutzerdefinierte Repositories** öffnen.
-3. Repository-URL eintragen: https://github.com/legospieler/ha-zeitplan
-4. Als Kategorie **Integration** auswählen und hinzufügen.
-5. **ha-Zeitplan** installieren bzw. aktualisieren.
-6. Home Assistant neu starten.
-7. Unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** nach **ha-Zeitplan** suchen und die Integration hinzufügen.
+Der Marketplace ist ab Home Assistant 2026.11 direkt integriert. Eine separate HACS-Installation ist dafür nicht erforderlich.
 
-Wenn das Repository bereits in HACS hinterlegt ist, genügt das normale Update.
+1. In Home Assistant **Einstellungen → Marketplace** öffnen.
+2. Oben rechts **Über Link hinzufügen** auswählen.
+3. Unter **GitHub-Link** folgende Repository-Adresse eintragen: https://github.com/legospieler/ha-zeitplan
+4. **Hinzufügen** auswählen. Falls der Marketplace nach dem Typ fragt, **Integration** auswählen.
+5. Das Repository **ha-Zeitplan** in der Marketplace-Liste öffnen.
+6. **Installieren** auswählen und die angezeigte Version bestätigen.
+7. Nach Abschluss die Einrichtung von **ha-Zeitplan** starten. Falls du den Einrichtungsdialog schließt, kannst du die Integration später unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** hinzufügen.
+
+Bei einer Neuinstallation kann Home Assistant die Integration in der Regel direkt laden. Bei Updates kann ein Neustart erforderlich sein; der Marketplace weist darauf hin.
+
+Wenn ha-Zeitplan später im Marketplace-Katalog verfügbar ist, kann es dort direkt über die Suche gefunden werden. Bis dahin lässt es sich wie oben als benutzerdefiniertes Repository über den GitHub-Link hinzufügen.
 
 ### Manuelle Installation
 
@@ -415,7 +419,7 @@ Für diese Prüfungen ist zusätzlich ein GitHub-Actions-Workflow eingerichtet.
 
 ha-Zeitplan verwendet semantische Versionen im Format **MAJOR.MINOR.PATCH**. Die aktuelle Version ist **0.5.3**. Es gibt keine zusätzliche Buildnummer.
 
-Die Release-Erstellung wird durch eine Änderung der Version in `custom_components/zeitplan/manifest.json` ausgelöst. GitHub Actions erstellt daraus ein unveränderliches Release-Tag und veröffentlicht das GitHub Release. HACS bezieht Updates über die veröffentlichten GitHub Releases.
+Die Release-Erstellung wird durch eine Änderung der Version in `custom_components/zeitplan/manifest.json` ausgelöst. GitHub Actions erstellt daraus ein unveränderliches Release-Tag und veröffentlicht das GitHub Release. Der Home-Assistant-Marketplace bezieht Updates über die veröffentlichten GitHub Releases.
 
 ---
 
