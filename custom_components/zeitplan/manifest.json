@@ -1,23 +1,23 @@
 {
-  "version": "0.5.3",
   "domain": "zeitplan",
   "name": "ha-Zeitplan",
+  "categories": [
+    "helpers"
+  ],
   "codeowners": [
     "@legospieler"
   ],
   "config_flow": true,
-  "documentation": "https://github.com/legospieler/ha-zeitplan",
-  "issue_tracker": "https://github.com/legospieler/ha-zeitplan/issues",
-  "iot_class": "local_push",
-  "requirements": [
-    "hijridate==2.6.0"
-  ],
   "dependencies": [
     "http",
     "websocket_api",
     "sun"
   ],
-  "categories": [
-    "helpers"
-  ]
+  "documentation": "https://github.com/legospieler/ha-zeitplan",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/legospieler/ha-zeitplan/issues",
+  "requirements": [
+    "hijridate==2.6.0"
+  ],
+  "version": "0.5.3"
 }
