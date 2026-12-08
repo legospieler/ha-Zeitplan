@@ -36,6 +36,23 @@ def filter_upcoming_events(
     ]
 
 
+
+def get_authorized_upcoming_events(
+    profile: dict[str, Any] | None,
+    days: Any,
+    event_factory: Callable[[int], list[dict[str, Any]]],
+    schedules: list[dict[str, Any]],
+    entity_groups: dict[str, list[str]],
+    entity_areas: dict[str, str],
+    entity_floors: dict[str, str],
+) -> list[dict[str, Any]]:
+    """Authorize and bound the request before computing any upcoming events."""
+    validate_upcoming_access(profile, days)
+    events = event_factory(days)
+    return filter_upcoming_events(
+        events, schedules, profile, entity_groups, entity_areas, entity_floors
+    )
+
 async def async_execute_as_creator(
     hass: Any,
     schedule: dict[str, Any],
