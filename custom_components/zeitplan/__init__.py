@@ -324,24 +324,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             try:
                 creator_id = schedule.get("created_by")
                 execution_user = await hass.auth.async_get_user(creator_id) if creator_id else None
-                if creator_id and (execution_user is None or not execution_user.is_active):
+                if not creator_id:
+                    log(schedule, "skipped", f"Aktion {index}: Zeitplan hat keinen gespeicherten Ersteller; bitte als berechtigter Benutzer erneut speichern", due)
+                    await persist()
+                    continue
+                if execution_user is None or not execution_user.is_active:
                     log(schedule, "skipped", f"Aktion {index}: Erstellerkonto ist nicht mehr aktiv; Ausführung verweigert", due)
                     await persist()
                     continue
-                if execution_user and not user_can_control_entity(execution_user, entity_id, POLICY_CONTROL):
+                if not user_can_control_entity(execution_user, entity_id, POLICY_CONTROL):
                     log(schedule, "skipped", f"Aktion {index}: {entity_id}: Ersteller besitzt aktuell kein Home-Assistant-Steuerrecht", due)
                     await persist()
                     continue
-                if not creator_id:
-                    _LOGGER.warning(
-                        "Legacy-Zeitplan %s hat keinen Ersteller; Aktion %s läuft weiterhin im Systemkontext",
-                        schedule.get("id"), entity_id,
-                    )
                 if not hass.services.has_service(domain, service):
                     raise RuntimeError(f"Dienst {domain}.{service} ist nicht mehr registriert")
                 await hass.services.async_call(
                     domain, service, service_data,
-                    context=Context(user_id=creator_id) if creator_id else Context(),
+                    context=Context(user_id=creator_id),
                     blocking=True,
                 )
                 ran += 1
@@ -790,9 +789,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             actor = {"id": getattr(user, "id", None), "name": getattr(user, "name", None) or getattr(user, "id", None) or "Unbekannt"}
             changed_at = dt_util.now()
             if old:
-                item["created_by"] = old.get("created_by")
-                item["created_by_name"] = old.get("created_by_name")
-                item["created_at"] = old.get("created_at")
+                # Legacy schedules without creator metadata are re-attributed to
+                # the user explicitly saving them; they cannot run as the system.
+                item["created_by"] = old.get("created_by") or actor["id"]
+                item["created_by_name"] = old.get("created_by_name") or actor["name"]
+                item["created_at"] = old.get("created_at") or changed_at.isoformat()
                 item["updated_by"] = actor["id"]
                 item["updated_by_name"] = actor["name"]
                 item["updated_at"] = changed_at.isoformat()
