@@ -45,7 +45,7 @@ jobs:
           tag_name: ${{ steps.meta.outputs.version }}
           name: Zeitplan ${{ steps.meta.outputs.version }}
           body: |
-            Erstes Release von ha-Zeitplan unter der GNU Affero General Public License v3.0 (AGPL-3.0-only).
+            Release von ha-Zeitplan unter der GNU Affero General Public License v3.0 (AGPL-3.0-only).
 
             Lizenztext: LICENSE
             Hinweise zu Drittanbieter-Komponenten: THIRD_PARTY_NOTICES.md
