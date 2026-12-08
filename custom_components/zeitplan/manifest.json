@@ -2,8 +2,12 @@
   "version": "0.5.3",
   "domain": "zeitplan",
   "name": "ha-Zeitplan",
-  "codeowners": [],
+  "codeowners": [
+    "@legospieler"
+  ],
   "config_flow": true,
+  "documentation": "https://github.com/legospieler/ha-zeitplan",
+  "issue_tracker": "https://github.com/legospieler/ha-zeitplan/issues",
   "iot_class": "local_push",
   "requirements": [
     "hijridate==2.6.0"
@@ -14,4 +18,3 @@
     "sun"
   ]
 }
-
