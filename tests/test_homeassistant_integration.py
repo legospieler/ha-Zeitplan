@@ -117,7 +117,7 @@ async def test_scheduled_service_runs_through_ha_with_creator_context(
     assert calls[0]["data"]["value"] == "on"
 
 
-async def test_revoked_ha_control_permission_prevents_real_service_call(hass):
+async def test_revoked_ha_control_permission_prevents_real_service_call(hass, local_auth):
     """A real HA user with a denied entity policy cannot invoke the service."""
     user = await hass.auth.async_create_user("Restricted creator")
     hass.states.async_set("light.private_lamp", "off")
