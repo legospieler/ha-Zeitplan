@@ -4,6 +4,8 @@
 
 **Flexible Zeitsteuerung mit Bedingungen, Kalendern und Benutzerrechten**
 
+[![Open ha-Zeitplan in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=legospieler&repository=ha-zeitplan&category=integration)
+
 Eine eigenständige lokale Home-Assistant-Integration, mit der sich wiederkehrende und einmalige Aktionen zentral planen, prüfen und verwalten lassen.
 
 [Installation](#installation) · [Funktionen](#funktionen) · [Bedingungen](#bedingungen) · [Lovelace-Karten](#lovelace-karten) · [Rollen & Rechte](#rollen--und-rechteverwaltung) · [Saisonale Tage](#saisonale-tage) · [Sicherheit](#sicherheit-und-fehlerbehandlung)
@@ -339,17 +341,23 @@ Das Ausführungsprotokoll ist auf die letzten 1.000 Einträge begrenzt.
 
 ## Installation
 
-### Installation über HACS
+<!-- ha-marketplace:exclude-start -->
 
-1. HACS öffnen und zu **Integrationen** wechseln.
-2. Über das Drei-Punkte-Menü **Benutzerdefinierte Repositories** öffnen.
-3. Repository-URL eintragen: https://github.com/legospieler/ha-zeitplan
-4. Als Kategorie **Integration** auswählen und hinzufügen.
-5. **ha-Zeitplan** installieren bzw. aktualisieren.
-6. Home Assistant neu starten.
-7. Unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** nach **ha-Zeitplan** suchen und die Integration hinzufügen.
+### Installation über den Home-Assistant-Marketplace
 
-Wenn das Repository bereits in HACS hinterlegt ist, genügt das normale Update.
+Der Marketplace ist ab Home Assistant 2026.11 direkt integriert. Eine separate HACS-Installation ist dafür nicht erforderlich.
+
+1. In Home Assistant **Einstellungen → Marketplace** öffnen.
+2. Oben rechts **Über Link hinzufügen** auswählen.
+3. Unter **GitHub-Link** folgende Repository-Adresse eintragen: https://github.com/legospieler/ha-zeitplan
+4. **Hinzufügen** auswählen. Falls der Marketplace nach dem Typ fragt, **Integration** auswählen.
+5. Das Repository **ha-Zeitplan** in der Marketplace-Liste öffnen.
+6. **Installieren** auswählen und die angezeigte Version bestätigen.
+7. Nach Abschluss die Einrichtung von **ha-Zeitplan** starten. Falls du den Einrichtungsdialog schließt, kannst du die Integration später unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** hinzufügen.
+
+Bei einer Neuinstallation kann Home Assistant die Integration in der Regel direkt laden. Bei Updates kann ein Neustart erforderlich sein; der Marketplace weist darauf hin.
+
+Wenn ha-Zeitplan später im Marketplace-Katalog verfügbar ist, kann es dort direkt über die Suche gefunden werden. Bis dahin lässt es sich wie oben als benutzerdefiniertes Repository über den GitHub-Link hinzufügen.
 
 ### Manuelle Installation
 
@@ -369,10 +377,11 @@ Die JavaScript-Ressource wird bei der Einrichtung der Integration automatisch re
 Die JavaScript-Ressource lautet:
 
 ~~~text
-/zeitplan/zeitplan-card-0.5.3.js
+/zeitplan/zeitplan-card-0.5.4.js
 ~~~
 
 Ressourcentyp: **JavaScript-Modul**.
+<!-- ha-marketplace:exclude-end -->
 
 ## Sicherer erster Test
 
@@ -413,9 +422,9 @@ Für diese Prüfungen ist zusätzlich ein GitHub-Actions-Workflow eingerichtet.
 
 ## Versionierung
 
-ha-Zeitplan verwendet semantische Versionen im Format **MAJOR.MINOR.PATCH**. Die aktuelle Version ist **0.5.3**. Es gibt keine zusätzliche Buildnummer.
+ha-Zeitplan verwendet semantische Versionen im Format **MAJOR.MINOR.PATCH**. Die aktuelle Version ist **0.5.4**. Es gibt keine zusätzliche Buildnummer.
 
-Die Release-Erstellung wird durch eine Änderung der Version in `custom_components/zeitplan/manifest.json` ausgelöst. GitHub Actions erstellt daraus ein unveränderliches Release-Tag und veröffentlicht das GitHub Release. HACS bezieht Updates über die veröffentlichten GitHub Releases.
+Die Release-Erstellung wird durch eine Änderung der Version in `custom_components/zeitplan/manifest.json` ausgelöst. GitHub Actions erstellt daraus ein unveränderliches Release-Tag und veröffentlicht das GitHub Release. Der Home-Assistant-Marketplace bezieht Updates über die veröffentlichten GitHub Releases.
 
 ---
 

@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers import area_registry, device_registry, entity_registry, floor_registry
+from homeassistant.helpers import config_validation as cv
 from homeassistant.components import websocket_api, persistent_notification
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
 from homeassistant.components.http import StaticPathConfig
@@ -25,6 +26,7 @@ from .season_days import (DEFAULT_GERMAN_SEASON_DAYS, DEFAULT_ISLAMIC_SEASON_DAY
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[str] = ["switch"]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -133,7 +135,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     domain_data = hass.data[DOMAIN]
 
-    card_url = "/zeitplan/zeitplan-card-0.5.3.js"
+    card_url = "/zeitplan/zeitplan-card-0.5.4.js"
     if not domain_data.get("frontend_registered"):
         card_path = Path(__file__).parent / "www" / "zeitplan-card.js"
         await hass.http.async_register_static_paths([
@@ -1075,6 +1077,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if key not in ("frontend_registered", "frontend_module_registered")
     ]
     if not active_entries and domain_data.get("frontend_module_registered"):
-        remove_extra_js_url(hass, "/zeitplan/zeitplan-card-0.5.3.js")
+        remove_extra_js_url(hass, "/zeitplan/zeitplan-card-0.5.4.js")
         domain_data["frontend_module_registered"] = False
     return True
