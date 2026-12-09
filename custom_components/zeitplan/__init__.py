@@ -11,7 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.helpers.storage import Store
-from homeassistant.helpers import area_registry, device_registry, entity_registry, floor_registry, label_registry
+from homeassistant.helpers import area_registry, device_registry, entity_registry, floor_registry
 from homeassistant.helpers import config_validation as cv
 from homeassistant.components import websocket_api, persistent_notification
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
@@ -87,34 +87,7 @@ def _floor_data(hass: HomeAssistant) -> tuple[list[dict[str, str]], dict[str, st
     return floor_list, entity_floors
 
 
-def _label_data(hass: HomeAssistant) -> tuple[list[dict[str, str]], dict[str, list[str]]]:
-    """Return Home Assistant labels and effective labels assigned to entities."""
-    labels = label_registry.async_get(hass)
-    areas = area_registry.async_get(hass)
-    devices = device_registry.async_get(hass)
-    entities = entity_registry.async_get(hass)
-    label_list = [
-        {"label_id": item.label_id, "name": item.name}
-        for item in labels.labels.values()
-    ]
-    label_list.sort(key=lambda item: item["name"].casefold())
-    device_labels = {item.id: set(item.labels) for item in devices.devices.values()}
-    area_labels = {item.id: set(item.labels) for item in areas.areas.values()}
-    entity_labels: dict[str, list[str]] = {}
-    for entity in entities.entities.values():
-        assigned = set(entity.labels)
-        device = devices.devices.get(entity.device_id) if entity.device_id else None
-        if device:
-            assigned.update(device_labels.get(device.id, set()))
-        area_id = entity.area_id or (device.area_id if device else None)
-        if area_id:
-            assigned.update(area_labels.get(area_id, set()))
-        if assigned:
-            entity_labels[entity.entity_id] = sorted(assigned)
-    return label_list, entity_labels
-
-
-def _entity_catalogue(hass: HomeAssistant, areas: dict[str, str], floors: dict[str, str], labels: dict[str, list[str]] | None = None) -> list[dict[str, Any]]:
+def _entity_catalogue(hass: HomeAssistant, areas: dict[str, str], floors: dict[str, str]) -> list[dict[str, Any]]:
     """Build the central catalogue from Home Assistant's entity registry."""
     registry = entity_registry.async_get(hass)
     result = []
@@ -126,7 +99,6 @@ def _entity_catalogue(hass: HomeAssistant, areas: dict[str, str], floors: dict[s
             "domain": entry.domain,
             "area_id": areas.get(entry.entity_id),
             "floor_id": floors.get(entry.entity_id),
-            "labels": (labels or {}).get(entry.entity_id, []),
         })
     return sorted(result, key=lambda item: (item["domain"], item["name"].casefold()))
 
@@ -163,7 +135,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     domain_data = hass.data[DOMAIN]
 
-    card_url = "/zeitplan/zeitplan-card-0.5.7.js"
+    card_url = "/zeitplan/zeitplan-card-0.5.6.js"
     if not domain_data.get("frontend_registered"):
         www_path = Path(__file__).parent / "www"
         card_path = www_path / "zeitplan-card.js"
@@ -582,14 +554,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "upcoming": [], "calendar_events": [], "conflicts": [],
                 "predefined_entities": [], "all_entities": [],
                 "all_entities_allowed": False, "location_entities": [],
-                "areas": areas, "floors": floors, "labels": [], "entity_areas": {}, "entity_floors": {}, "entity_labels": {},
+                "areas": areas, "floors": floors, "entity_areas": {}, "entity_floors": {},
                 "access_profile": None, "zones": _zone_list(hass),
                 "season_days": data["season_days"], "season_settings": data["season_settings"],
                 "season_preview": season_preview(), "engine_safety": engine.safety_status,
             })
             return
 
-        labels, entity_labels = _label_data(hass)
         entity_groups = data["access_control"]["entity_groups"]
         all_states = hass.states.async_all()
         allowed_entities = [
@@ -674,8 +645,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "all_entities": allowed_entities,
             "entity_groups": entity_groups,
             "groups": data["access_control"]["groups"],
-            "labels": [item for item in labels if any(item["label_id"] in entity_labels.get(entity_id, []) for entity_id in allowed_set)],
-            "entity_labels": {key: value for key, value in entity_labels.items() if key in allowed_set},
             "all_entities_allowed": bool(profile.get("admin") or profile.get("unrestricted") or profile.get("allow_ungrouped") or not data["access_control"]["groups"]),
             "areas": areas,
             "floors": floors,
@@ -720,7 +689,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             return
         areas, entity_areas = _area_data(hass)
         floors, entity_floors = _floor_data(hass)
-        labels, entity_labels = _label_data(hass)
         users = await hass.auth.async_get_users()
         connection.send_result(msg["id"], {
             "roles_enabled": data["roles_enabled"],
@@ -736,8 +704,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "profiles": data["access_control"]["users"],
             "areas": areas,
             "floors": floors,
-            "entities": _entity_catalogue(hass, entity_areas, entity_floors, entity_labels),
-            "labels": labels,
+            "entities": _entity_catalogue(hass, entity_areas, entity_floors),
             "types": sorted({entry.domain for entry in entity_registry.async_get(hass).entities.values()}),
         })
 
@@ -1121,6 +1088,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if key not in ("frontend_registered", "frontend_module_registered")
     ]
     if not active_entries and domain_data.get("frontend_module_registered"):
-        remove_extra_js_url(hass, "/zeitplan/zeitplan-card-0.5.7.js")
+        remove_extra_js_url(hass, "/zeitplan/zeitplan-card-0.5.6.js")
         domain_data["frontend_module_registered"] = False
     return True
