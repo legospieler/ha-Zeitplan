@@ -333,5 +333,12 @@
   "access.available_count": "{count} available",
   "access.selected_count": "{count} selected",
   "access.assigned_users": "{count} users",
-  "access.role_feature_save_failed": "Could not change role functionality: {error}"
+  "access.role_feature_save_failed": "Could not change role functionality: {error}",
+  "access.floor_plural": "Floors",
+  "access.area_plural": "Areas",
+  "access.count_groups": "{count} groups",
+  "access.count_floors": "{count} floors",
+  "access.count_areas": "{count} areas",
+  "access.count_types": "{count} types",
+  "access.group_delete_failed": "Could not delete group: {error}"
 }
