@@ -55,6 +55,48 @@ class ScheduleModelTests(unittest.TestCase):
         self.assertEqual(target["label_id"], "lights")
         self.assertNotIn("entity_id", target)
 
+    def test_label_target_accepts_domain_specific_actions(self):
+        s = self.base()
+        s["targets"] = [{
+            "label_id": "mixed",
+            "label_actions": {
+                "light": {"service": "light.turn_on", "service_data": {"brightness_pct": 45}},
+                "cover": {"service": "cover.set_cover_position", "service_data": {"position": 60}},
+                "switch": {"action": "none"},
+            },
+        }]
+        target = model.validate_schedule(s)["targets"][0]
+        self.assertEqual(target["label_actions"]["light"]["service_data"], {"brightness_pct": 45})
+        self.assertEqual(target["label_actions"]["cover"]["service"], "cover.set_cover_position")
+        self.assertEqual(target["label_actions"]["switch"], {"action": "none"})
+
+    def test_label_target_rejects_cross_domain_service(self):
+        s = self.base()
+        s["targets"] = [{
+            "label_id": "lights",
+            "label_actions": {"light": {"service": "cover.open_cover", "service_data": {}}},
+        }]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_label_target_rejects_unsafe_custom_service_data(self):
+        s = self.base()
+        s["targets"] = [{
+            "label_id": "lights",
+            "label_actions": {"light": {"service": "light.turn_on", "service_data": {"entity_id": "light.other"}}},
+        }]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_label_target_rejects_invalid_action_types(self):
+        s = self.base()
+        s["targets"] = [{
+            "label_id": "lights",
+            "label_actions": {"light": {"service": "homeassistant.restart", "service_data": {}}},
+        }]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
     def test_label_target_only_allows_generic_on_off(self):
         s = self.base()
         s["targets"] = [{"label_id": "lights", "service": "light.turn_on", "service_data": {}}]
