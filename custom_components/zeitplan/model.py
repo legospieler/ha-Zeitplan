@@ -284,6 +284,10 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
                 raise ScheduleError(f"Der Dienst {service} passt nicht zur Entität {entity_id}")
             clean_label_actions = None
 
+        if label_id is not None and clean_label_actions is not None:
+            # The legacy top-level service is only a storage placeholder for typed labels.
+            service = "homeassistant.turn_on"
+
         service_data = target.get("service_data", {})
         if not isinstance(service_data, dict) or not _json_safe(service_data):
             raise ScheduleError("Ungültige Aktionsdaten (nur JSON-kompatible Werte erlaubt)")
