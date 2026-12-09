@@ -565,5 +565,9 @@
   "access.no_permissions": "No {name} granted",
   "access.user_header": "User",
   "access.roles_header": "Roles",
-  "entities.no_results": "No target entities found for the selected filters."
+  "entities.no_results": "No target entities found for the selected filters.",
+  "filter.label": "Label",
+  "filter.all_labels": "All labels",
+  "filter.no_label": "No label",
+  "access.label": "Label"
 }
