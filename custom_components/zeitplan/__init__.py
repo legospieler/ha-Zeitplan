@@ -40,6 +40,25 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     return True
 
 
+def _register_frontend_module(hass: HomeAssistant, domain_data: dict[str, Any]) -> None:
+    """Register the card module once for this Home Assistant runtime.
+
+    The browser keeps custom element definitions for the lifetime of its document.
+    Removing the backend URL on ConfigEntry unload cannot unload those definitions
+    and makes a subsequent integration reload needlessly dependent on a new page load.
+    Keep the module URL registered across entry unload/reload; a fresh Home Assistant
+    runtime starts with empty domain data and registers it again.
+    """
+    if domain_data.get("frontend_module_registered"):
+        return
+
+    # Clean up resource URLs used by earlier stable and beta builds before registering this version.
+    for legacy_url in LEGACY_CARD_RESOURCE_URLS:
+        remove_extra_js_url(hass, legacy_url)
+    add_extra_js_url(hass, CARD_RESOURCE_URL)
+    domain_data["frontend_module_registered"] = True
+
+
 def _area_data(hass: HomeAssistant) -> tuple[list[dict[str, str]], dict[str, str]]:
     """Return areas and effective area assignments for entities."""
     areas = area_registry.async_get(hass)
@@ -294,12 +313,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ),
         ])
         domain_data["frontend_registered"] = True
-    if not domain_data.get("frontend_module_registered"):
-        # Clean up resource URLs used by earlier stable and beta builds before registering this version.
-        for legacy_url in LEGACY_CARD_RESOURCE_URLS:
-            remove_extra_js_url(hass, legacy_url)
-        add_extra_js_url(hass, card_url)
-        domain_data["frontend_module_registered"] = True
+    _register_frontend_module(hass, domain_data)
 
     store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
     saved = await store.async_load() or {}
@@ -1390,11 +1404,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # core-config listener) are released by ConfigEntry unload callbacks. Do not
     # stop them here as well: that caused duplicate stop/unsubscribe calls.
     data = domain_data.pop(entry.entry_id, None)
-    active_entries = [
-        key for key in domain_data
-        if key not in ("frontend_registered", "frontend_module_registered")
-    ]
-    if not active_entries and domain_data.get("frontend_module_registered"):
-        remove_extra_js_url(hass, CARD_RESOURCE_URL)
-        domain_data["frontend_module_registered"] = False
+    # Keep the frontend module registered for this Home Assistant runtime.
+    # Its custom elements remain defined in already-open browser documents after
+    # a ConfigEntry unload, and the same module URL serves newly opened dashboards.
     return True
