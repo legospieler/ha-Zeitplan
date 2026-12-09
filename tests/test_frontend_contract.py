@@ -99,6 +99,33 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("history-retention", self.source)
         self.assertIn("Aufbewahrungsdauer", self.source)
 
+    def test_websocket_read_handlers_enforce_view_permission_and_minimize_denied_data(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        upcoming = integration.split("async def ws_upcoming", 1)[1].split(
+            "async def ws_entity_global_toggle", 1
+        )[0]
+        self.assertIn('if profile is None or not profile_can(profile, "view"):', upcoming)
+        self.assertIn('"not_authorized"', upcoming)
+
+        listing = integration.split("async def ws_list", 1)[1].split(
+            "async def ws_history_settings", 1
+        )[0]
+        denied = listing.split('if profile is None or not profile_can(profile, "view"):', 1)[1].split(
+            "labels, entity_labels", 1
+        )[0]
+        for field in ('"zones": []', '"season_days": []', '"season_settings": {}',
+                      '"season_preview": []', '"engine_safety": {}', '"areas": []',
+                      '"floors": []', '"labels": []'):
+            self.assertIn(field, denied)
+        self.assertNotIn('data["season_days"]', denied)
+        self.assertNotIn('_zone_list(hass)', denied)
+        self.assertNotIn('engine.safety_status', denied)
+
+    def test_generic_homeassistant_services_are_allowlisted_server_side(self):
+        model = (JS.parents[1] / "model.py").read_text(encoding="utf-8")
+        self.assertIn('ALLOWED_HOMEASSISTANT_SERVICES = {"homeassistant.turn_on", "homeassistant.turn_off"}', model)
+        self.assertIn('service not in ALLOWED_HOMEASSISTANT_SERVICES', model)
+
     def test_schedule_accordion_open_state_is_preserved_across_refreshes(self):
         self.assertIn("captureDisclosureState()", self.source)
         self.assertIn("restoreDisclosureState()", self.source)
