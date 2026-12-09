@@ -38,6 +38,25 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn('if cache.get("value") is None:', integration)
         self.assertIn('cache["value"] = None', integration)
 
+    def test_schedule_editor_supports_label_targets(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('class="target-kind"', self.source)
+        self.assertIn('class="label-pick"', self.source)
+        self.assertIn("row.dataset.labelId", self.source)
+        self.assertIn("label_id?{label_id,service,service_data,value_label}", self.source)
+        self.assertIn('"label_id": label_id', integration)
+        self.assertIn("homeassistant.turn_on", integration)
+        self.assertIn("homeassistant.turn_off", integration)
+        self.assertIn("matching_ids", integration)
+        self.assertIn("EVENT_LABEL_REGISTRY_UPDATED", integration)
+
+    def test_label_targets_are_admin_only(self):
+        access = (JS.parents[1] / "access_control.py").read_text(encoding="utf-8")
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('target.get("label_id")', access)
+        self.assertIn("not is_admin(connection)", integration)
+        self.assertIn("höchstens 500 aktive Entitäten", integration)
+
     def test_all_seven_lovelace_cards_are_registered(self):
         expected = {
             "zeitplan-roles-card", "zeitplan-groups-card", "zeitplan-season-card",
