@@ -74,7 +74,7 @@ def _validate_condition(node: Any, depth: int = 0) -> None:
     if kind == "binary":
         domain = entity_id.split(".", 1)[0]
         if domain not in ("input_boolean", "binary_sensor"):
-            raise ScheduleError("Die externe Binärbedingung benötigt eine input_boolean- oder binary_sensor-Entität")
+            raise ScheduleError("Für die Binärbedingung ist eine Bedingungsentität vom Typ input_boolean oder binary_sensor erforderlich")
         if node.get("state", "on") not in ("on", "off"):
             raise ScheduleError("Binärbedingungen erlauben nur Ein oder Aus")
     if kind == "zone":
@@ -395,7 +395,7 @@ def condition_matches(hass, node: dict[str, Any] | None) -> tuple[bool, str]:
             return False, f"{_entity_display_name(hass, entity_id)}: Urlaubsmodus ist nicht verfügbar"
         is_on = state_obj.state.casefold() in ("on", "true")
         ok = is_on if node.get("vacation_mode", "during") == "during" else not is_on
-        expected = "Urlaub aktiv" if node.get("vacation_mode", "during") == "during" else "kein Urlaub"
+        expected = "Urlaubsmodus aktiv" if node.get("vacation_mode", "during") == "during" else "Urlaubsmodus nicht aktiv"
         return ok, f"{_entity_display_name(hass, entity_id)}: {'muss im Urlaubsmodus sein' if node.get('vacation_mode', 'during') == 'during' else 'darf nicht im Urlaubsmodus sein'} (aktuell {'aktiv' if is_on else 'inaktiv'})"
     entity_id = node.get("entity_id", "")
     state_obj = hass.states.get(entity_id)
