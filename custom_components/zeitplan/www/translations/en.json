@@ -569,5 +569,9 @@
   "filter.label": "Label",
   "filter.all_labels": "All labels",
   "filter.no_label": "No label",
-  "access.label": "Label"
+  "access.label": "Label",
+  "target.kind": "Target type",
+  "target.kind_entity": "Individual entity",
+  "target.kind_label": "All entities with label",
+  "target.label_help": "All currently assigned entities are switched when the schedule runs. New assignments are included automatically. Turn on and turn off only; maximum 500 entities."
 }
