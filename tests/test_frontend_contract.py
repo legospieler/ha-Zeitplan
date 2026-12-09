@@ -102,7 +102,7 @@ class FrontendContractTests(unittest.TestCase):
     def test_frontend_resource_url_matches_manifest_version(self):
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
         manifest = (JS.parents[1] / "manifest.json").read_text(encoding="utf-8")
-        version = re.search(r'"version":\\s*"([^"]+)"', manifest).group(1)
+        version = re.search(r'"version":\s*"([^"]+)"', manifest).group(1)
         self.assertIn(f'card_url = "/zeitplan/zeitplan-card-{version}.js"', integration)
         self.assertIn(f'remove_extra_js_url(hass, "/zeitplan/zeitplan-card-{version}.js")', integration)
 
