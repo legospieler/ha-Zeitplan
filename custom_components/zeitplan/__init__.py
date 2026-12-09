@@ -174,25 +174,33 @@ def _entity_catalogue(hass: HomeAssistant, areas: dict[str, str], floors: dict[s
     return sorted(result, key=lambda item: (item["domain"], item["name"].casefold()))
 
 
-def _zone_list(hass: HomeAssistant) -> list[dict[str, str]]:
+def _zone_list(hass: HomeAssistant, allowed_entities: set[str] | None = None) -> list[dict[str, str]]:
     return [
         {"entity_id": state.entity_id, "name": state.attributes.get("friendly_name", state.entity_id)}
         for state in hass.states.async_all("zone")
+        if allowed_entities is None or state.entity_id in allowed_entities
     ]
 
 
 def _location_entities(
     hass: HomeAssistant,
     allowed_device_trackers: list[str] | None = None,
+    allowed_entities: set[str] | None = None,
 ) -> list[dict[str, str]]:
-    """Return all HA persons and only centrally allowed device trackers."""
-    allowed = None if allowed_device_trackers is None else set(allowed_device_trackers)
+    """Return only persons and trackers within the caller's effective scope."""
+    allowed_trackers = None if allowed_device_trackers is None else set(allowed_device_trackers)
     found = []
     for state in hass.states.async_all():
         domain = state.entity_id.split(".", 1)[0]
-        if domain != "person" and not (
-            domain == "device_tracker" and (allowed is None or state.entity_id in allowed)
-        ):
+        if domain == "person":
+            if allowed_entities is not None and state.entity_id not in allowed_entities:
+                continue
+        elif domain == "device_tracker":
+            if allowed_trackers is not None and state.entity_id not in allowed_trackers:
+                continue
+            if allowed_entities is not None and state.entity_id not in allowed_entities:
+                continue
+        else:
             continue
         found.append({
             "entity_id": state.entity_id,
@@ -793,19 +801,39 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "calendar_events": events,
             "conflicts": visible_conflicts,
             "entity_locks": {key: value for key, value in data["entity_locks"].items() if key in allowed_set},
-            "zones": _zone_list(hass),
+            "zones": _zone_list(hass, allowed_set),
             "predefined_entities": grouped_entities,
             "all_entities": allowed_entities,
-            "entity_groups": entity_groups,
-            "groups": data["access_control"]["groups"],
+            "entity_groups": {
+                entity_id: group_ids for entity_id, group_ids in entity_groups.items()
+                if entity_id in allowed_set
+            },
+            "groups": [
+                group for group in data["access_control"]["groups"]
+                if any(
+                    group["id"] in group_ids
+                    for entity_id, group_ids in entity_groups.items()
+                    if entity_id in allowed_set
+                )
+            ],
             "labels": [item for item in labels if any(item["label_id"] in entity_labels.get(entity_id, []) for entity_id in allowed_set)],
             "entity_labels": {key: value for key, value in entity_labels.items() if key in allowed_set},
             "all_entities_allowed": bool(profile.get("admin") or profile.get("unrestricted") or profile.get("allow_ungrouped") or not data["access_control"]["groups"]),
-            "areas": areas,
-            "floors": floors,
+            "areas": [
+                area for area in areas
+                if area["area_id"] in {
+                    entity_areas[entity_id] for entity_id in allowed_set if entity_id in entity_areas
+                }
+            ],
+            "floors": [
+                floor for floor in floors
+                if floor["floor_id"] in {
+                    entity_floors[entity_id] for entity_id in allowed_set if entity_id in entity_floors
+                }
+            ],
             "entity_areas": {key: value for key, value in entity_areas.items() if key in allowed_set},
             "entity_floors": {key: value for key, value in entity_floors.items() if key in allowed_set},
-            "location_entities": _location_entities(hass, visible_trackers),
+            "location_entities": _location_entities(hass, visible_trackers, allowed_set),
             "calendar_entities": [
                 {"entity_id": state.entity_id, "name": state.attributes.get("friendly_name", state.entity_id)}
                 for state in hass.states.async_all("calendar") if state.entity_id in allowed_set
@@ -894,7 +922,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 raise ValueError("Nicht vorhandene Entitäten: " + ", ".join(sorted(unknown_entities)))
             known_areas = {item["area_id"] for item in areas}
             known_floors = {item["floor_id"] for item in floors}
-            known_types = {item["domain"] for item in catalogue}
+            # Presence and zone conditions are authorized explicitly by role type.
+            known_types = {item["domain"] for item in catalogue} | {"person", "zone"}
             # User entries contain role assignments only. Entity scopes belong
             # exclusively to roles; "__none__" is an intentional scope token.
             for role in normalized["roles"]:
@@ -951,6 +980,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 raise ScheduleError("Du darfst keine Zeitpläne erstellen")
             if old and not can_use_schedule(connection, old):
                 raise ScheduleError("Du darfst diesen bestehenden Zeitplan nicht bearbeiten")
+            # Saving is not an alternate path for the dedicated toggle permission.
+            state_changed = (
+                item.get("enabled", True) != (old.get("enabled", True) if old else True)
+                or item.get("entity_enabled", {}) != (old.get("entity_enabled", {}) if old else {})
+            )
+            if state_changed and not profile_can(profile, "toggle"):
+                raise ScheduleError("Du darfst den Aktivierungsstatus nicht ändern")
             from homeassistant.util import dt as dt_util
             user = connection.user
             actor = {"id": getattr(user, "id", None), "name": getattr(user, "name", None) or getattr(user, "id", None) or "Unbekannt"}
@@ -1117,7 +1153,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await persist()
         connection.send_result(msg["id"], {"resumed": resumed, "engine_safety": engine.safety_status})
 
-    @websocket_api.websocket_command({vol.Required("type"): "zeitplan/upcoming", vol.Required("days"): int})
+    @websocket_api.websocket_command({
+        vol.Required("type"): "zeitplan/upcoming",
+        vol.Required("days"): vol.All(int, vol.Range(min=1, max=400)),
+    })
     @websocket_api.async_response
     async def ws_upcoming(hass, connection, msg):
         profile, _areas, entity_areas, _floors, entity_floors = access_context(connection)
