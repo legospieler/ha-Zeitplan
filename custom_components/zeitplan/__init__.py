@@ -334,6 +334,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data["unsub_history_prune"] = async_track_time_interval(
         hass, prune_history_periodically, timedelta(hours=1)
     )
+    entry.async_on_unload(data["unsub_history_prune"])
 
     def log(schedule: dict[str, Any], status: str, message: str, when=None, user=None, event_type=None, entity_id=None, label_id=None) -> None:
         from homeassistant.util import dt as dt_util
@@ -1158,12 +1159,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     for command in (ws_list, ws_access_list, ws_access_settings_save, ws_access_save, ws_save, ws_delete, ws_exclude_occurrence, ws_include_occurrence, ws_toggle, ws_entity_toggle, ws_upcoming, ws_entity_global_toggle, ws_safety_resume, ws_season_settings_save, ws_season_day_save, ws_season_day_delete, ws_history_settings):
         websocket_api.async_register_command(hass, command)
 
-    engine.reschedule()
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Register every runtime cleanup callback before starting timers or platforms.
+    # ConfigEntry unload callbacks are executed only after async_unload_entry succeeds.
     entry.async_on_unload(engine.stop)
     entry.async_on_unload(
         hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, lambda _event: engine.reschedule())
     )
+    engine.reschedule()
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
@@ -1211,11 +1214,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not unload_ok:
         return False
     domain_data = hass.data.get(DOMAIN, {})
+    # Runtime resources (registry listeners, interval tracker, engine timer and
+    # core-config listener) are released by ConfigEntry unload callbacks. Do not
+    # stop them here as well: that caused duplicate stop/unsubscribe calls.
     data = domain_data.pop(entry.entry_id, None)
-    if data and data.get("unsub_history_prune"):
-        data["unsub_history_prune"]()
-    if data and data.get("engine"):
-        data["engine"].stop()
     active_entries = [
         key for key in domain_data
         if key not in ("frontend_registered", "frontend_module_registered")
