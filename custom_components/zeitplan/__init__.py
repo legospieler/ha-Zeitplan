@@ -470,7 +470,27 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 if len(matching_ids) > 500:
                     log(schedule, "error", f"Label {label_id}: {len(matching_ids)} Entitäten überschreiten das Sicherheitslimit von 500", due, label_id=label_id)
                     continue
-                expanded_targets.extend({**configured_target, "entity_id": entity_id} for entity_id in matching_ids)
+                label_actions = configured_target.get("label_actions")
+                for entity_id in matching_ids:
+                    if isinstance(label_actions, dict):
+                        action = label_actions.get(entity_id.split(".", 1)[0], {"action": "none"})
+                        if action.get("action") == "none":
+                            expanded_targets.append({
+                                "entity_id": entity_id,
+                                "label_id": label_id,
+                                "_no_action": True,
+                                "continue_on_error": configured_target.get("continue_on_error", True),
+                            })
+                        else:
+                            expanded_targets.append({
+                                **configured_target,
+                                **action,
+                                "entity_id": entity_id,
+                                "label_id": label_id,
+                            })
+                    else:
+                        # Backward compatibility for existing label schedules.
+                        expanded_targets.append({**configured_target, "entity_id": entity_id})
             else:
                 expanded_targets.append(configured_target)
 
@@ -497,6 +517,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 continue
             if hass.states.get(entity_id) is None:
                 log(schedule, "error", f"Aktion {index}: {entity_id}: Entität nicht vorhanden oder nicht geladen", due, entity_id=entity_id, label_id=target.get("label_id"))
+                await persist()
+                continue
+
+            if target.get("_no_action"):
+                log(
+                    schedule, "skipped",
+                    f"Aktion {index}: {entity_id}: Für den Typ {entity_id.split('.', 1)[0]} ist „Keine Aktion“ festgelegt",
+                    due, entity_id=entity_id, label_id=target.get("label_id"),
+                )
                 await persist()
                 continue
 
@@ -979,8 +1008,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             for target in item["targets"]:
                 label_id = target.get("label_id")
                 if label_id:
-                    if not is_admin(connection):
-                        raise ScheduleError("Label-basierte Zielaktionen dürfen nur Administratoren anlegen")
+                    if data["roles_enabled"] and not is_admin(connection):
+                        raise ScheduleError("Label-basierte Zielaktionen dürfen bei aktiver Rollenverteilung nur Administratoren anlegen")
                     labels, entity_labels = _get_cached_label_data(hass, data["label_cache"])
                     if label_id not in {label["label_id"] for label in labels}:
                         raise ScheduleError(f"Label {label_id} ist nicht vorhanden")
@@ -992,8 +1021,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                         raise ScheduleError(f"Dem Label {label_id} sind keine aktiven Entitäten zugeordnet")
                     if len(matching_ids) > 500:
                         raise ScheduleError("Ein Label darf höchstens 500 aktive Entitäten schalten")
-                    if target["service"] not in ("homeassistant.turn_on", "homeassistant.turn_off"):
-                        raise ScheduleError("Label-Ziele unterstützen nur Einschalten und Ausschalten")
+                    label_actions = target.get("label_actions")
+                    if label_actions is None:
+                        if target["service"] not in ("homeassistant.turn_on", "homeassistant.turn_off"):
+                            raise ScheduleError("Ungültiger Dienst für ein bestehendes Label-Ziel")
+                    else:
+                        for domain, action in label_actions.items():
+                            if action.get("action") == "none":
+                                continue
+                            service_domain, service_name = action["service"].split(".", 1)
+                            if not hass.services.has_service(service_domain, service_name):
+                                raise ScheduleError(f"Home-Assistant-Dienst {action['service']} ist für {domain} nicht registriert")
                     continue
                 if hass.states.get(target["entity_id"]) is None:
                     raise ScheduleError(f"Zielentität {target['entity_id']} ist in Home Assistant nicht vorhanden")
