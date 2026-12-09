@@ -225,17 +225,55 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
     for target in targets:
         if not isinstance(target, dict):
             raise ScheduleError("Ungültige Zielaktion")
-        entity_id, label_id, service = target.get("entity_id"), target.get("label_id"), target.get("service")
-        if not isinstance(service, str) or "." not in service:
-            raise ScheduleError("Jede Zielaktion benötigt einen gültigen Dienst")
+        entity_id, label_id = target.get("entity_id"), target.get("label_id")
+        service = target.get("service", "homeassistant.turn_on")
         if label_id is not None:
             if entity_id is not None or not isinstance(label_id, str) or not label_id or len(label_id) > 64:
                 raise ScheduleError("Eine Label-Zielaktion benötigt ausschließlich eine gültige Label-ID")
-            if service not in ("homeassistant.turn_on", "homeassistant.turn_off"):
-                raise ScheduleError("Label-Ziele unterstützen nur Einschalten und Ausschalten")
+            label_actions = target.get("label_actions")
+            if label_actions is not None:
+                if not isinstance(label_actions, dict) or len(label_actions) > 32:
+                    raise ScheduleError("Typabhängige Label-Aktionen müssen ein Objekt mit höchstens 32 Entitätstypen sein")
+                clean_label_actions = {}
+                for domain, action in label_actions.items():
+                    if not isinstance(domain, str) or not domain or len(domain) > 64 or not domain.replace("_", "").isalnum() or domain.lower() != domain:
+                        raise ScheduleError("Ungültiger Entitätstyp in den Label-Aktionen")
+                    if action == "none" or (isinstance(action, dict) and action.get("action") == "none"):
+                        clean_label_actions[domain] = {"action": "none"}
+                        continue
+                    if not isinstance(action, dict):
+                        raise ScheduleError(f"Aktion für {domain} ist ungültig")
+                    action_service = action.get("service")
+                    if not isinstance(action_service, str) or action_service.count(".") != 1:
+                        raise ScheduleError(f"Für {domain} muss ein gültiger Dienst ausgewählt sein")
+                    service_domain, service_name = action_service.split(".", 1)
+                    if service_domain != domain and not (
+                        service_domain == "homeassistant"
+                        and action_service in ALLOWED_HOMEASSISTANT_SERVICES
+                    ):
+                        raise ScheduleError(f"Der Dienst {action_service} passt nicht zum Entitätstyp {domain}")
+                    if service_domain == "homeassistant" and action_service not in ALLOWED_HOMEASSISTANT_SERVICES:
+                        raise ScheduleError(f"Der allgemeine Home-Assistant-Dienst {action_service} ist nicht freigegeben")
+                    action_data = action.get("service_data", {})
+                    if not isinstance(action_data, dict) or not _json_safe(action_data):
+                        raise ScheduleError(f"Ungültige Aktionsdaten für {domain}")
+                    forbidden = {"entity_id", "device_id", "area_id", "floor_id", "target"}
+                    if forbidden.intersection(action_data):
+                        raise ScheduleError("Zielauswahl darf nur über die ausgewählte Entität erfolgen")
+                    clean_label_actions[domain] = {
+                        "service": action_service,
+                        "service_data": dict(action_data),
+                        "value_label": str(action.get("value_label", action_service))[:100],
+                    }
+            else:
+                if not isinstance(service, str) or service not in ALLOWED_HOMEASSISTANT_SERVICES:
+                    raise ScheduleError("Alte Label-Ziele unterstützen nur Einschalten und Ausschalten")
+                clean_label_actions = None
         else:
             if not isinstance(entity_id, str) or "." not in entity_id:
                 raise ScheduleError("Jede Zielaktion benötigt eine Entität oder ein Label")
+            if not isinstance(service, str) or service.count(".") != 1:
+                raise ScheduleError("Jede Zielaktion benötigt einen gültigen Dienst")
             domain = service.split(".", 1)[0]
             entity_domain = entity_id.split(".", 1)[0]
             if domain == "homeassistant" and service not in ALLOWED_HOMEASSISTANT_SERVICES:
@@ -244,11 +282,13 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
                 )
             if domain not in (entity_domain, "homeassistant"):
                 raise ScheduleError(f"Der Dienst {service} passt nicht zur Entität {entity_id}")
+            clean_label_actions = None
+
         service_data = target.get("service_data", {})
         if not isinstance(service_data, dict) or not _json_safe(service_data):
             raise ScheduleError("Ungültige Aktionsdaten (nur JSON-kompatible Werte erlaubt)")
         if label_id is not None and service_data:
-            raise ScheduleError("Label-Zielaktionen unterstützen keine individuellen Aktionsdaten")
+            raise ScheduleError("Label-Zielaktionen verwenden ihre Aktionsdaten je Entitätstyp")
         forbidden = {"entity_id", "device_id", "area_id", "floor_id", "target"}
         if forbidden.intersection(service_data):
             raise ScheduleError("Zielauswahl darf nur über die ausgewählte Entität erfolgen")
@@ -260,6 +300,8 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
         }
         if label_id is not None:
             clean_target["label_id"] = label_id
+            if clean_label_actions is not None:
+                clean_target["label_actions"] = clean_label_actions
         else:
             clean_target["entity_id"] = entity_id
         clean_targets.append(clean_target)
