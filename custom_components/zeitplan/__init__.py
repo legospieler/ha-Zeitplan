@@ -145,6 +145,18 @@ def _register_label_cache_listeners(hass: HomeAssistant, entry: ConfigEntry, cac
     ):
         entry.async_on_unload(hass.bus.async_listen(registry_event, invalidate_label_cache))
 
+def _register_runtime_cleanup(
+    entry: ConfigEntry,
+    engine: ScheduleEngine,
+    unsubscribe_history_prune,
+    unsubscribe_core_config,
+) -> None:
+    """Attach runtime cleanup to the ConfigEntry unload lifecycle exactly once."""
+    entry.async_on_unload(unsubscribe_history_prune)
+    entry.async_on_unload(engine.stop)
+    entry.async_on_unload(unsubscribe_core_config)
+
+
 def _entity_catalogue(hass: HomeAssistant, areas: dict[str, str], floors: dict[str, str], labels: dict[str, list[str]] | None = None) -> list[dict[str, Any]]:
     """Build the central catalogue from Home Assistant's entity registry."""
     registry = entity_registry.async_get(hass)
@@ -334,7 +346,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data["unsub_history_prune"] = async_track_time_interval(
         hass, prune_history_periodically, timedelta(hours=1)
     )
-    entry.async_on_unload(data["unsub_history_prune"])
 
     def log(schedule: dict[str, Any], status: str, message: str, when=None, user=None, event_type=None, entity_id=None, label_id=None) -> None:
         from homeassistant.util import dt as dt_util
@@ -1161,9 +1172,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Register every runtime cleanup callback before starting timers or platforms.
     # ConfigEntry unload callbacks are executed only after async_unload_entry succeeds.
-    entry.async_on_unload(engine.stop)
-    entry.async_on_unload(
-        hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, lambda _event: engine.reschedule())
+    unsubscribe_core_config = hass.bus.async_listen(
+        EVENT_CORE_CONFIG_UPDATE, lambda _event: engine.reschedule()
+    )
+    _register_runtime_cleanup(
+        entry, engine, data["unsub_history_prune"], unsubscribe_core_config
     )
     engine.reschedule()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
