@@ -12,6 +12,7 @@ HELPERS = {
     "_build_label_data",
     "_get_cached_label_data",
     "_invalidate_label_cache",
+    "_schedule_targets_entity",
     "_register_label_cache_listeners",
 }
 
@@ -146,6 +147,42 @@ class LabelCacheBehaviorTests(unittest.TestCase):
 
     def fire(self, event_type):
         self.hass.bus.fire(event_type)
+
+    def test_schedule_entity_toggle_accepts_current_label_members(self):
+        self.add_entity("light.kitchen", labels={"label-1"})
+        schedule = {"targets": [{"label_id": "label-1"}]}
+
+        self.assertTrue(self.namespace["_schedule_targets_entity"](
+            self.hass, self.cache, schedule, "light.kitchen"
+        ))
+
+    def test_schedule_entity_toggle_rejects_non_members_and_inactive_entities(self):
+        self.add_entity("light.kitchen")
+        schedule = {"targets": [{"label_id": "label-1"}]}
+
+        self.assertFalse(self.namespace["_schedule_targets_entity"](
+            self.hass, self.cache, schedule, "light.kitchen"
+        ))
+        self.assertFalse(self.namespace["_schedule_targets_entity"](
+            self.hass, self.cache, schedule, "light.missing"
+        ))
+
+    def test_schedule_entity_toggle_accepts_direct_entity_targets(self):
+        self.add_entity("light.kitchen")
+        schedule = {"targets": [{"entity_id": "light.kitchen"}]}
+
+        self.assertTrue(self.namespace["_schedule_targets_entity"](
+            self.hass, self.cache, schedule, "light.kitchen"
+        ))
+
+    def test_schedule_entity_toggle_accepts_inherited_label_membership(self):
+        device = self.add_device("device-1", labels={"label-1"})
+        self.add_entity("light.kitchen", device_id=device.id)
+        schedule = {"targets": [{"label_id": "label-1"}]}
+
+        self.assertTrue(self.namespace["_schedule_targets_entity"](
+            self.hass, self.cache, schedule, "light.kitchen"
+        ))
 
     def test_entity_label_addition_and_removal_rebuilds_snapshot(self):
         self.add_entity("light.kitchen")
