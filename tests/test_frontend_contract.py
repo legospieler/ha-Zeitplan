@@ -35,6 +35,8 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("EVENT_ENTITY_REGISTRY_UPDATED", integration)
         self.assertIn("EVENT_DEVICE_REGISTRY_UPDATED", integration)
         self.assertIn("EVENT_AREA_REGISTRY_UPDATED", integration)
+        self.assertIn('if cache.get("value") is None:', integration)
+        self.assertIn('cache["value"] = None', integration)
 
     def test_all_seven_lovelace_cards_are_registered(self):
         expected = {
