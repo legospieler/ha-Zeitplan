@@ -36,7 +36,7 @@ class LabelCacheBehaviorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         source = ast.parse(ROOT.read_text(encoding="utf-8"))
-        wanted = {"_build_label_data", "_get_cached_label_data", "_invalidate_label_cache"}
+        wanted = {"_build_label_data", "_get_cached_label_data", "_invalidate_label_cache", "_register_label_cache_listeners"}
         functions = [
             node for node in source.body
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in wanted
@@ -87,7 +87,7 @@ class LabelCacheBehaviorTests(unittest.TestCase):
         # Re-execute the exact production helper definitions with this test's
         # mutable registry objects bound to their Home Assistant API names.
         source = ast.parse(ROOT.read_text(encoding="utf-8"))
-        wanted = {"_build_label_data", "_get_cached_label_data", "_invalidate_label_cache"}
+        wanted = {"_build_label_data", "_get_cached_label_data", "_invalidate_label_cache", "_register_label_cache_listeners"}
         functions = [node for node in source.body if isinstance(node, ast.FunctionDef) and node.name in wanted]
         module = ast.Module(
             body=[ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0), *functions],
