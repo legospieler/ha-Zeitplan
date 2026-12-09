@@ -159,5 +159,9 @@ def schedule_is_allowed(schedule: dict[str, Any], profile: dict[str, Any] | None
         return False
     if profile.get("admin") or profile.get("unrestricted"):
         return True
+    # Label targets expand dynamically at execution time. Keep them administrator-only
+    # so a later registry change cannot silently add entities outside a user's scope.
+    if any(isinstance(target, dict) and target.get("label_id") for target in schedule.get("targets", [])):
+        return False
     return all(entity_is_allowed(e, profile, entity_groups, entity_areas, entity_floors)
                for e in schedule_entity_ids(schedule))
