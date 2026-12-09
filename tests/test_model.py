@@ -31,6 +31,26 @@ class ScheduleModelTests(unittest.TestCase):
         schedule = model.validate_schedule(self.base())
         self.assertEqual(schedule["targets"][0]["service_data"]["position"], 33)
 
+    def test_valid_label_target(self):
+        s = self.base()
+        s["targets"] = [{"label_id": "lights", "service": "homeassistant.turn_on", "service_data": {}}]
+        target = model.validate_schedule(s)["targets"][0]
+        self.assertEqual(target["label_id"], "lights")
+        self.assertNotIn("entity_id", target)
+
+    def test_label_target_only_allows_generic_on_off(self):
+        s = self.base()
+        s["targets"] = [{"label_id": "lights", "service": "light.turn_on", "service_data": {}}]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_label_target_rejects_entity_id_mixture(self):
+        s = self.base()
+        s["targets"] = [{"label_id": "lights", "entity_id": "light.kitchen", "service": "homeassistant.turn_on", "service_data": {}}]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+
     def test_allows_sequential_actions_on_same_entity(self):
         s = self.base(); s["targets"].append({"entity_id":"cover.kueche", "service":"cover.close_cover", "service_data":{}})
         schedule = model.validate_schedule(s)
