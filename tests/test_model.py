@@ -100,6 +100,7 @@ class ScheduleModelTests(unittest.TestCase):
         self.assertEqual(target["label_actions"]["light"]["service_data"], {"brightness_pct": 45})
         self.assertEqual(target["label_actions"]["cover"]["service"], "cover.set_cover_position")
         self.assertEqual(target["label_actions"]["switch"], {"action": "none"})
+        self.assertEqual(target["service"], "homeassistant.turn_on")
 
     def test_label_target_rejects_cross_domain_service(self):
         s = self.base()
