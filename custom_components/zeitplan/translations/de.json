@@ -7,10 +7,7 @@
       }
     },
     "abort": {
-      "already_configured": {
-        "title": "Bereits eingerichtet",
-        "description": "ha-Zeitplan ist bereits eingerichtet."
-      }
+      "already_configured": "ha-Zeitplan ist bereits eingerichtet."
     }
   }
 }

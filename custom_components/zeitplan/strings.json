@@ -7,10 +7,7 @@
       }
     },
     "abort": {
-      "already_configured": {
-        "title": "Already configured",
-        "description": "ha-Zeitplan is already configured."
-      }
+      "already_configured": "ha-Zeitplan is already configured."
     }
   }
 }
