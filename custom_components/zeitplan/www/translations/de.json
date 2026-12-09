@@ -228,5 +228,15 @@
   "weekday.thursday": "Donnerstag",
   "weekday.friday": "Freitag",
   "weekday.saturday": "Samstag",
-  "weekday.sunday": "Sonntag"
+  "weekday.sunday": "Sonntag",
+  "season.unavailable": "Saisonkalender nicht erreichbar:",
+  "season.calendar_description": "Christliche, islamische und deutsche Feiertage lassen sich unabhängig aktivieren. Eigene saisonale Tage bleiben immer verfügbar.",
+  "season.islamic_calculation": "Islamische Kalenderberechnung",
+  "season.day_correction": "Korrektur in Tagen (−2 bis +2)",
+  "season.days_unit": "Tage",
+  "season.diyanet_note": "Hinweis: Diyanet wird hier näherungsweise auf Basis von Umm al-Qura mit der gewählten Tageskorrektur abgebildet. Für verbindliche Festtage bitte den örtlich bekanntgegebenen Termin prüfen.",
+  "season.save_settings": "Kalendereinstellungen speichern",
+  "season.manage_days": "Tage verwalten",
+  "season.no_upcoming_days": "Keine aktiven saisonalen Tage oder keine kommenden Termine.",
+  "season.summary": "{total} aktive saisonale Tage im Saisonkalender · {christian} christlich · {islamic} islamisch · {german} deutsch"
 }
