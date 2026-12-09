@@ -569,5 +569,9 @@
   "filter.label": "Label",
   "filter.all_labels": "Alle Labels",
   "filter.no_label": "Ohne Label",
-  "access.label": "Label"
+  "access.label": "Label",
+  "target.kind": "Zieltyp",
+  "target.kind_entity": "Einzelne Entität",
+  "target.kind_label": "Alle Entitäten mit Label",
+  "target.label_help": "Alle aktuell zugeordneten Entitäten werden beim Ausführen geschaltet. Neue Zuordnungen werden automatisch berücksichtigt. Nur Einschalten und Ausschalten; maximal 500 Entitäten."
 }
