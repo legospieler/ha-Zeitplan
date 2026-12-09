@@ -25,6 +25,14 @@ class FrontendTranslationResourceTests(unittest.TestCase):
             with self.subTest(month=month):
                 self.assertIn(f'"{month}"', card)
 
+    def test_all_card_translation_references_exist(self):
+        import re
+        card = (ROOT / "custom_components" / "zeitplan" / "www" / "zeitplan-card.js").read_text(encoding="utf-8")
+        referenced = set(re.findall(r"this\\.t\\([\\\"']([^\\\"']+)", card))
+        for language in ("de", "en"):
+            messages = json.loads((TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8"))
+            self.assertFalse(referenced - set(messages), f"Missing {language} keys: {sorted(referenced - set(messages))}")
+
     def test_translation_values_are_non_empty_strings(self):
         for language in ("de", "en"):
             with self.subTest(language=language):
