@@ -674,7 +674,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "all_entities": allowed_entities,
             "entity_groups": entity_groups,
             "groups": data["access_control"]["groups"],
-            "labels": labels,
+            "labels": [item for item in labels if any(item["label_id"] in entity_labels.get(entity_id, []) for entity_id in allowed_set)],
             "entity_labels": {key: value for key, value in entity_labels.items() if key in allowed_set},
             "all_entities_allowed": bool(profile.get("admin") or profile.get("unrestricted") or profile.get("allow_ungrouped") or not data["access_control"]["groups"]),
             "areas": areas,
