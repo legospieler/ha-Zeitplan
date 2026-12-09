@@ -433,6 +433,7 @@ class ZeitplanCard extends HTMLElement {
   }
   targetValueHtml(target) {
     const entityId=target.entity_id||'',domain=entityId.split('.')[0],service=target.service||'',data=target.service_data||{};
+    if(target.label_id){const label=(this.data?.labels||[]).find(item=>item.label_id===target.label_id);return '<div class="used-target-value neutral"><span class="used-target-icon" aria-hidden="true">🏷</span><span class="used-target-copy"><small>Label: '+esc(label?.name||target.label_id)+'</small><b>'+esc(service==='homeassistant.turn_off'?this.t('entity.off'):this.t('entity.on'))+'</b></span></div>';}
     const value=key=>data[key]!==undefined&&data[key]!==null?data[key]:null;
     let label=target.value_label||service,kind='neutral',icon='◆';
     if(service.endsWith('.turn_on')){label=this.t('entity.on');kind='on';icon=domain==='light'?'☀':'●';}
@@ -755,14 +756,15 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
     d.querySelector('#cancel-edit').onclick=()=>d.close();
     d.querySelector('#save').onclick=async()=>{try{
       const targets=[...d.querySelectorAll('#targets > .target-edit')].map(row=>{
+        const label_id=row.dataset.labelId||'';
         const entity_id=row.dataset.entity||'';
         const service=row.querySelector('.service').value;
-        const action=this.targetActions(entity_id).find(item=>item.service===service);
+        const action=this.targetActions(label_id?'':entity_id).find(item=>item.service===service);
         if(!action) return null;
         const field=action.field;let service_data={};let value_label=action.label;
         if(field){const control=row.querySelector('.value');let value=control?.value;if(field.type==='number')value=Number(value);if(['number','select','text'].includes(field.type)){service_data[field.key]=value;value_label=field.label+': '+value;}}
-        return {entity_id,service,service_data,value_label};
-      }).filter(x=>x&&x.entity_id);
+        return label_id?{label_id,service,service_data,value_label}:{entity_id,service,service_data,value_label};
+      }).filter(x=>(x&&x.entity_id)||(x&&x.label_id));
       if(!targets.length) throw new Error(this.t('validation.target_required'));
       const presenceMode=d.querySelector('#presenceEnabled').checked?d.querySelector('#presenceMode').value:'none';
       const conditionWithoutPresence=this.removeConditionTypes(baseCondition,['home','away','zone']);
@@ -906,7 +908,7 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
   }
   renderTargetRow(row, preferredService=null, oldData=null) {
     const entity=row.dataset.entity||'';
-    const actions=this.targetActions(entity);
+    const actions=this.targetActions(row.dataset.labelId?'':entity);
     const serviceSelect=row.querySelector('.service');
     const previous=preferredService||serviceSelect.value;
     serviceSelect.innerHTML=actions.map(action=>'<option value="'+esc(action.service)+'">'+esc(action.label)+'</option>').join('');
@@ -956,16 +958,31 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
     if(!nameInput||nameInput.dataset.manuallyEdited==='true')return;
     const firstTarget=this.querySelector('#targets > .target-edit');
     const entityId=firstTarget?.dataset.entity||'';
-    // Keep this identical to the fallback used when constructing the saved schedule.
-    nameInput.value=entityId?this.stateName(entityId):'';
+    const labelId=firstTarget?.dataset.labelId||'';
+    const label=(this.data?.labels||[]).find(item=>item.label_id===labelId);
+    nameInput.value=labelId?(label?.name||labelId):entityId?this.stateName(entityId):'';
   }
   bindTargets(){
     this.querySelectorAll('#targets > .target-edit').forEach(row=>{
       row.querySelector('.remove').onclick=()=>{row.remove();this.renumberTargets();this.updateSuggestedScheduleName();};
       const service=row.querySelector('.service');
       const button=row.querySelector('.entity-pick');
+      const kind=row.querySelector('.target-kind');
+      const labelSelect=row.querySelector('.label-pick');
       button.onclick=()=>this.openTargetPicker(row);
+      const updateKind=()=>{
+        const byLabel=kind.value==='label';
+        row.dataset.labelId=byLabel?(labelSelect.value||''):'';
+        button.hidden=byLabel;
+        labelSelect.hidden=!byLabel;
+        if(byLabel)row.dataset.entity='';
+        this.renderTargetRow(row,service.value);
+        this.updateSuggestedScheduleName();
+      };
+      kind.onchange=updateKind;
+      labelSelect.onchange=()=>{row.dataset.labelId=labelSelect.value;this.updateSuggestedScheduleName();};
       service.onchange=()=>{this.renderTargetRow(row,service.value);this.updateSuggestedScheduleName();};
+      if(kind) { kind.value=row.dataset.labelId?'label':'entity'; updateKind(); }
       let storedData=null;try{storedData=JSON.parse(row.dataset.serviceData||'{}');}catch(e){}
       this.renderTargetRow(row,row.dataset.service||service.value,storedData);
       row.dataset.service='';
@@ -1035,10 +1052,14 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
     if(!dialog.open)dialog.showModal();
   }
   targetEditor(t) {
-    const entity=t.entity_id||'';
-    const service=t.service||'';
+    const entity=t.entity_id||'',labelId=t.label_id||'';
+    const service=t.service||(labelId?'homeassistant.turn_on':'');
     const serviceData=JSON.stringify(t.service_data||{});
-    return '<div class="target-edit" data-entity="'+esc(entity)+'" data-service="'+esc(service)+'" data-service-data="'+esc(serviceData)+'"><div class="target-edit-head"><button type="button" class="remove" aria-label="'+this.t('target.action_remove')+'">'+this.t('common.remove')+'</button><b class="target-number">'+this.t('target.action')+'</b></div><button type="button" class="entity-pick">'+(entity?esc(this.stateName(entity))+' · '+esc(entity):this.t('target.choose'))+'</button><div class="action-choice"></div><select class="service" hidden></select><div class="value-area"></div></div>';
+    const labelOptions=(this.data?.labels||[]).map(item=>'<option value="'+esc(item.label_id)+'" '+(item.label_id===labelId?'selected':'')+'>'+esc(item.name)+'</option>').join('');
+    const isAdmin=!!this.data?.access_profile?.admin;
+    const kindOptions='<option value="entity" '+(!labelId?'selected':'')+'>Entität</option>'+(isAdmin?'<option value="label" '+(labelId?'selected':'')+'>Label</option>':'');
+    const labelName=(this.data?.labels||[]).find(item=>item.label_id===labelId)?.name||labelId;
+    return '<div class="target-edit" data-entity="'+esc(entity)+'" data-label-id="'+esc(labelId)+'" data-service="'+esc(service)+'" data-service-data="'+esc(serviceData)+'"><div class="target-edit-head"><button type="button" class="remove" aria-label="'+this.t('target.action_remove')+'">'+this.t('common.remove')+'</button><b class="target-number">'+this.t('target.action')+'</b></div><label>Art des Ziels</label><select class="target-kind">'+kindOptions+'</select><button type="button" class="entity-pick" '+(labelId?'hidden':'')+'>'+(entity?esc(this.stateName(entity))+' · '+esc(entity):this.t('target.choose'))+'</button><select class="label-pick" '+(labelId?'':'hidden')+'>'+labelOptions+'</select><div class="action-choice"></div><select class="service" hidden></select><div class="value-area"></div></div>';
   }
 }
 
