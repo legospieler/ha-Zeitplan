@@ -103,8 +103,17 @@ class FrontendContractTests(unittest.TestCase):
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
         manifest = (JS.parents[1] / "manifest.json").read_text(encoding="utf-8")
         version = re.search(r'"version":\s*"([^"]+)"', manifest).group(1)
-        self.assertIn(f'card_url = "/zeitplan/zeitplan-card-{version}.js"', integration)
-        self.assertIn(f'remove_extra_js_url(hass, "/zeitplan/zeitplan-card-{version}.js")', integration)
+        self.assertIn(f'CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-{version}.js"', integration)
+        self.assertIn("remove_extra_js_url(hass, CARD_RESOURCE_URL)", integration)
+
+    def test_legacy_frontend_resources_are_removed_before_current_resource_is_added(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        cleanup = integration.index("for legacy_url in LEGACY_CARD_RESOURCE_URLS:")
+        registration = integration.index("add_extra_js_url(hass, card_url)")
+        self.assertLess(cleanup, registration)
+        self.assertIn('"/zeitplan/zeitplan-card-0.5.6.js"', integration)
+        self.assertIn('"/zeitplan/zeitplan-card-0.5.9.js"', integration)
+        self.assertIn("remove_extra_js_url(hass, legacy_url)", integration)
 
     def test_advanced_attendance_has_optional_device_tracker_allowlist(self):
         self.assertIn("openAttendanceDevices()", self.source)
