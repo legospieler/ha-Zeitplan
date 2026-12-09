@@ -27,11 +27,14 @@ class FrontendContractTests(unittest.TestCase):
         self.assertNotIn("this.t(", metadata)
         self.assertIn("type:'zeitplan-groups-card',name:'Zeitplan – Verwaltung – Gruppen'", metadata)
 
-    def test_frontend_resource_url_matches_manifest_version(self):
+    def test_frontend_resource_url_matches_manifest_version_for_setup_and_unload(self):
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
         manifest = (JS.parents[1] / "manifest.json").read_text(encoding="utf-8")
         version = re.search(r'"version":\s*"([^"]+)"', manifest).group(1)
-        self.assertIn(f'card_url = "/zeitplan/zeitplan-card-{version}.js"', integration)
+        expected_url = f'"/zeitplan/zeitplan-card-{version}.js"'
+        self.assertIn(f"FRONTEND_CARD_URL = {expected_url}", integration)
+        self.assertIn("card_url = FRONTEND_CARD_URL", integration)
+        self.assertIn("remove_extra_js_url(hass, FRONTEND_CARD_URL)", integration)
 
     def test_advanced_attendance_has_optional_device_tracker_allowlist(self):
         self.assertIn("openAttendanceDevices()", self.source)
