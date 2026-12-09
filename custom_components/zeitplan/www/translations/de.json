@@ -156,5 +156,7 @@
   "action.unlock": "Entriegeln",
   "action.press_button": "Taste drücken",
   "action.activate_scene": "Szene aktivieren",
-  "action.run_script": "Skript ausführen"
+  "action.run_script": "Skript ausführen",
+  "action.turn_on_brightness": "Einschalten · Helligkeit",
+  "editor.entity_not_controllable": "Diese Entität ist nicht direkt schaltbar (z. B. Sensor)."
 }
