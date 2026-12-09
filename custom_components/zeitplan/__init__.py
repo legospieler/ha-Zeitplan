@@ -131,6 +131,20 @@ def _invalidate_label_cache(cache: dict[str, Any]) -> None:
     """Invalidate the effective-label snapshot after a registry update."""
     cache["value"] = None
 
+
+def _register_label_cache_listeners(hass: HomeAssistant, entry: ConfigEntry, cache: dict[str, Any]) -> None:
+    """Invalidate effective label data for every registry that can change inheritance."""
+    def invalidate_label_cache(_event) -> None:
+        _invalidate_label_cache(cache)
+
+    for registry_event in (
+        label_registry.EVENT_LABEL_REGISTRY_UPDATED,
+        entity_registry.EVENT_ENTITY_REGISTRY_UPDATED,
+        device_registry.EVENT_DEVICE_REGISTRY_UPDATED,
+        area_registry.EVENT_AREA_REGISTRY_UPDATED,
+    ):
+        entry.async_on_unload(hass.bus.async_listen(registry_event, invalidate_label_cache))
+
 def _entity_catalogue(hass: HomeAssistant, areas: dict[str, str], floors: dict[str, str], labels: dict[str, list[str]] | None = None) -> list[dict[str, Any]]:
     """Build the central catalogue from Home Assistant's entity registry."""
     registry = entity_registry.async_get(hass)
@@ -238,16 +252,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     }
     domain_data[entry.entry_id] = data
 
-    def invalidate_label_cache(_event) -> None:
-        _invalidate_label_cache(data["label_cache"])
-
-    for registry_event in (
-        label_registry.EVENT_LABEL_REGISTRY_UPDATED,
-        entity_registry.EVENT_ENTITY_REGISTRY_UPDATED,
-        device_registry.EVENT_DEVICE_REGISTRY_UPDATED,
-        area_registry.EVENT_AREA_REGISTRY_UPDATED,
-    ):
-        entry.async_on_unload(hass.bus.async_listen(registry_event, invalidate_label_cache))
+    _register_label_cache_listeners(hass, entry, data["label_cache"])
 
     async def persist() -> None:
         async with data["persist_lock"]:
