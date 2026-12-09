@@ -321,5 +321,17 @@
   "access.confirm_reset_trackers": "Eigene Geräteliste wirklich entfernen? Danach werden wieder alle Geräte-Tracker angeboten.",
   "access.reset_failed": "Einstellung konnte nicht zurückgesetzt werden: {error}",
   "access.confirm_delete_role": "Rolle „{name}“ wirklich löschen? Sie wird allen Benutzern entzogen.",
-  "access.role_delete_failed": "Rolle konnte nicht gelöscht werden: {error}"
+  "access.role_delete_failed": "Rolle konnte nicht gelöscht werden: {error}",
+  "access.no_entries": "Keine Einträge vorhanden",
+  "access.select_all": "Alle auswählen",
+  "access.groups": "Gruppen",
+  "access.entity_types": "Entitätstypen",
+  "access.remove_from_group": "Aus Gruppe entfernen",
+  "access.no_entities_assigned": "Noch keine Entitäten zugeordnet.",
+  "access.add_filtered_count": "Alle {count} gefilterten hinzufügen",
+  "access.entity_count": "{count} Entitäten",
+  "access.available_count": "{count} verfügbar",
+  "access.selected_count": "{count} ausgewählt",
+  "access.assigned_users": "{count} Benutzer",
+  "access.role_feature_save_failed": "Rollenfunktion konnte nicht geändert werden: {error}"
 }
