@@ -377,7 +377,7 @@ Die JavaScript-Ressource wird bei der Einrichtung der Integration automatisch re
 Die JavaScript-Ressource lautet:
 
 ~~~text
-/zeitplan/zeitplan-card-0.5.5.js
+/zeitplan/zeitplan-card-0.5.6.js
 ~~~
 
 Ressourcentyp: **JavaScript-Modul**.
@@ -422,7 +422,7 @@ Für diese Prüfungen ist zusätzlich ein GitHub-Actions-Workflow eingerichtet.
 
 ## Versionierung
 
-ha-Zeitplan verwendet semantische Versionen im Format **MAJOR.MINOR.PATCH**. Die aktuelle Version ist **0.5.5**. Es gibt keine zusätzliche Buildnummer.
+ha-Zeitplan verwendet semantische Versionen im Format **MAJOR.MINOR.PATCH**. Die aktuelle Version ist **0.5.6**. Es gibt keine zusätzliche Buildnummer.
 
 Die Release-Erstellung wird durch eine Änderung der Version in `custom_components/zeitplan/manifest.json` ausgelöst. GitHub Actions erstellt daraus ein unveränderliches Release-Tag und veröffentlicht das GitHub Release. Der Home-Assistant-Marketplace bezieht Updates über die veröffentlichten GitHub Releases.
 
