@@ -69,6 +69,7 @@ def load_production_helpers(namespace):
         ],
         type_ignores=[],
     )
+    ast.fix_missing_locations(module)
     exec(compile(module, str(ROOT), "exec"), namespace)
 
 
