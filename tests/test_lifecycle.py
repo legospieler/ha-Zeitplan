@@ -87,6 +87,7 @@ class LifecycleTests(unittest.TestCase):
         self.interval_unsubscribed_count = lambda: interval_unsubscribed[0]
         self.namespace = {
             "DOMAIN": "zeitplan",
+            "PLATFORMS": ["switch"],
             "remove_extra_js_url": lambda *_args: None,
             "label_registry": SimpleNamespace(
                 EVENT_LABEL_REGISTRY_UPDATED="label_registry_updated"
