@@ -202,6 +202,34 @@ def _location_entities(
     return sorted(found, key=lambda item: item["name"].casefold())
 
 
+def _register_websocket_dispatchers(hass: HomeAssistant, handlers: dict[str, Any]) -> None:
+    """Register stable WebSocket dispatchers once; resolve the live entry per call."""
+    for command_handler in handlers.values():
+        command = command_handler._ws_command
+        schema = command_handler._ws_schema
+
+        def dispatch_factory(command_name: str, command_schema):
+            @websocket_api.websocket_command(command_schema)
+            def dispatch(ws_hass, connection, msg):
+                current_domain_data = ws_hass.data.get(DOMAIN, {})
+                active_handlers = [
+                    entry_data.get("websocket_handlers", {}).get(command_name)
+                    for entry_id, entry_data in current_domain_data.items()
+                    if isinstance(entry_data, dict) and entry_data.get("websocket_active")
+                ]
+                active_handlers = [handler for handler in active_handlers if handler is not None]
+                if len(active_handlers) != 1:
+                    connection.send_error(
+                        msg["id"], "not_loaded",
+                        "Die Zeitplan-Integration ist derzeit nicht geladen",
+                    )
+                    return
+                active_handlers[0](ws_hass, connection, msg)
+
+            return dispatch
+
+        websocket_api.async_register_command(hass, dispatch_factory(command, schema))
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     domain_data = hass.data[DOMAIN]
@@ -1167,8 +1195,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await persist()
         engine.reschedule()
         connection.send_result(msg["id"], True)
-    for command in (ws_list, ws_access_list, ws_access_settings_save, ws_access_save, ws_save, ws_delete, ws_exclude_occurrence, ws_include_occurrence, ws_toggle, ws_entity_toggle, ws_upcoming, ws_entity_global_toggle, ws_safety_resume, ws_season_settings_save, ws_season_day_save, ws_season_day_delete, ws_history_settings):
-        websocket_api.async_register_command(hass, command)
+    command_handlers = {
+        handler._ws_command: handler
+        for handler in (
+            ws_list, ws_access_list, ws_access_settings_save, ws_access_save,
+            ws_save, ws_delete, ws_exclude_occurrence, ws_include_occurrence,
+            ws_toggle, ws_entity_toggle, ws_upcoming, ws_entity_global_toggle,
+            ws_safety_resume, ws_season_settings_save, ws_season_day_save,
+            ws_season_day_delete, ws_history_settings,
+        )
+    }
+    data["websocket_handlers"] = command_handlers
+    data["websocket_active"] = True
+    if not domain_data.get("websocket_dispatchers_registered"):
+        _register_websocket_dispatchers(hass, command_handlers)
+        domain_data["websocket_dispatchers_registered"] = True
 
     # Register every runtime cleanup callback before starting timers or platforms.
     # ConfigEntry unload callbacks are executed only after async_unload_entry succeeds.
@@ -1223,10 +1264,17 @@ def _validate_condition_entities(hass: HomeAssistant, node: dict[str, Any] | Non
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    domain_data = hass.data.get(DOMAIN, {})
+    entry_data = domain_data.get(entry.entry_id)
+    if entry_data is not None:
+        # Block WebSocket calls before platform teardown starts. Restore availability
+        # if Home Assistant refuses the unload.
+        entry_data["websocket_active"] = False
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if not unload_ok:
+        if entry_data is not None:
+            entry_data["websocket_active"] = True
         return False
-    domain_data = hass.data.get(DOMAIN, {})
     # Runtime resources (registry listeners, interval tracker, engine timer and
     # core-config listener) are released by ConfigEntry unload callbacks. Do not
     # stop them here as well: that caused duplicate stop/unsubscribe calls.
