@@ -6,7 +6,7 @@ from custom_components.zeitplan import _label_data
 
 
 class LabelDataTests(TestCase):
-        def test_label_data_combines_entity_device_and_area_labels(self):
+    def test_label_data_combines_entity_device_and_area_labels(self):
         label_registry = SimpleNamespace(
             labels={
                 "label_entity": SimpleNamespace(label_id="label_entity", name="Entity"),
@@ -46,7 +46,7 @@ class LabelDataTests(TestCase):
                 ),
             }
         )
-    
+
         with (
             patch("custom_components.zeitplan.label_registry.async_get", return_value=label_registry),
             patch("custom_components.zeitplan.area_registry.async_get", return_value=area_registry),
@@ -54,14 +54,15 @@ class LabelDataTests(TestCase):
             patch("custom_components.zeitplan.entity_registry.async_get", return_value=entity_registry),
         ):
             labels, entity_labels = _label_data(None)
-    
-        assert [item["label_id"] for item in labels] == [
-            "label_area",
-            "label_device",
-            "label_entity",
-        ]
-        assert entity_labels == {
-            "light.test": ["label_area", "label_device", "label_entity"],
-            "sensor.direct_area": ["label_area"],
-        }
-    
+
+        self.assertEqual(
+            [item["label_id"] for item in labels],
+            ["label_area", "label_device", "label_entity"],
+        )
+        self.assertEqual(
+            entity_labels,
+            {
+                "light.test": ["label_area", "label_device", "label_entity"],
+                "sensor.direct_area": ["label_area"],
+            },
+        )
