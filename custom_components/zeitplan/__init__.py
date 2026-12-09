@@ -890,7 +890,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "floors": floors,
             "entities": _entity_catalogue(hass, entity_areas, entity_floors, entity_labels),
             "labels": labels,
-            "types": sorted({entry.domain for entry in entity_registry.async_get(hass).entities.values()}),
+            "types": sorted({entry.domain for entry in entity_registry.async_get(hass).entities.values()} | {"person", "zone"}),
         })
 
     @websocket_api.websocket_command({vol.Required("type"): "zeitplan/access_settings_save", vol.Required("roles_enabled"): bool})
