@@ -228,5 +228,15 @@
   "weekday.thursday": "Thursday",
   "weekday.friday": "Friday",
   "weekday.saturday": "Saturday",
-  "weekday.sunday": "Sunday"
+  "weekday.sunday": "Sunday",
+  "season.unavailable": "Season calendar unavailable:",
+  "season.calendar_description": "Christian, Islamic and German public holidays can be enabled independently. Custom seasonal days are always available.",
+  "season.islamic_calculation": "Islamic calendar calculation",
+  "season.day_correction": "Day adjustment (−2 to +2)",
+  "season.days_unit": "days",
+  "season.diyanet_note": "Note: Diyanet is approximated here using Umm al-Qura with the selected day adjustment. For authoritative observances, check the date announced locally.",
+  "season.save_settings": "Save calendar settings",
+  "season.manage_days": "Manage days",
+  "season.no_upcoming_days": "No active seasonal days or no upcoming dates.",
+  "season.summary": "{total} active seasonal days in the seasonal calendar · {christian} Christian · {islamic} Islamic · {german} German"
 }
