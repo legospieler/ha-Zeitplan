@@ -20,6 +20,7 @@ async def zeitplan_entry(hass):
     """Load Zeitplan into a real Home Assistant test instance."""
     assert await async_setup_component(hass, "http", {})
     assert await async_setup_component(hass, "websocket_api", {})
+    assert await async_setup_component(hass, "frontend", {})
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -30,7 +31,9 @@ async def zeitplan_entry(hass):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    return entry
+    yield entry
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
 
 
 async def _access_token(hass, user):
