@@ -333,5 +333,12 @@
   "access.available_count": "{count} verfügbar",
   "access.selected_count": "{count} ausgewählt",
   "access.assigned_users": "{count} Benutzer",
-  "access.role_feature_save_failed": "Rollenfunktion konnte nicht geändert werden: {error}"
+  "access.role_feature_save_failed": "Rollenfunktion konnte nicht geändert werden: {error}",
+  "access.floor_plural": "Etagen",
+  "access.area_plural": "Bereiche",
+  "access.count_groups": "{count} Gruppen",
+  "access.count_floors": "{count} Etagen",
+  "access.count_areas": "{count} Bereiche",
+  "access.count_types": "{count} Typen",
+  "access.group_delete_failed": "Gruppe konnte nicht gelöscht werden: {error}"
 }
