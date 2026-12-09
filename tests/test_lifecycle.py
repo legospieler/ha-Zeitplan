@@ -79,13 +79,12 @@ class LifecycleTests(unittest.TestCase):
         self.bus = FakeBus()
         self.entry = FakeEntry()
         self.engine = FakeEngine()
-        self.interval_unsubscribed = 0
+        interval_unsubscribed = [0]
 
         def unsubscribe_interval():
-            nonlocal interval_unsubscribed
-            interval_unsubscribed += 1
+            interval_unsubscribed[0] += 1
 
-        self.interval_unsubscribed_count = lambda: interval_unsubscribed
+        self.interval_unsubscribed_count = lambda: interval_unsubscribed[0]
         self.namespace = {
             "DOMAIN": "zeitplan",
             "remove_extra_js_url": lambda *_args: None,
