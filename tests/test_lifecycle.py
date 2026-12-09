@@ -97,7 +97,6 @@ class LifecycleTests(unittest.TestCase):
             "add_extra_js_url": lambda _hass, url: self.frontend_added.append(url),
             "remove_extra_js_url": lambda _hass, url: self.frontend_removed.append(url),
             "PLATFORMS": ["switch"],
-            "remove_extra_js_url": lambda *_args: None,
             "label_registry": SimpleNamespace(
                 EVENT_LABEL_REGISTRY_UPDATED="label_registry_updated"
             ),
