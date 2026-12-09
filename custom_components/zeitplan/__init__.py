@@ -135,11 +135,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     domain_data = hass.data[DOMAIN]
 
-    card_url = "/zeitplan/zeitplan-card-0.5.5.js"
+    card_url = "/zeitplan/zeitplan-card-0.5.6.js"
     if not domain_data.get("frontend_registered"):
-        card_path = Path(__file__).parent / "www" / "zeitplan-card.js"
+        www_path = Path(__file__).parent / "www"
+        card_path = www_path / "zeitplan-card.js"
         await hass.http.async_register_static_paths([
-            StaticPathConfig(card_url, str(card_path), cache_headers=False)
+            StaticPathConfig(card_url, str(card_path), cache_headers=False),
+            StaticPathConfig(
+                "/zeitplan/translations/de.json",
+                str(www_path / "translations" / "de.json"),
+                cache_headers=False,
+            ),
+            StaticPathConfig(
+                "/zeitplan/translations/en.json",
+                str(www_path / "translations" / "en.json"),
+                cache_headers=False,
+            ),
         ])
         domain_data["frontend_registered"] = True
     if not domain_data.get("frontend_module_registered"):
@@ -1077,6 +1088,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if key not in ("frontend_registered", "frontend_module_registered")
     ]
     if not active_entries and domain_data.get("frontend_module_registered"):
-        remove_extra_js_url(hass, "/zeitplan/zeitplan-card-0.5.5.js")
+        remove_extra_js_url(hass, "/zeitplan/zeitplan-card-0.5.6.js")
         domain_data["frontend_module_registered"] = False
     return True
