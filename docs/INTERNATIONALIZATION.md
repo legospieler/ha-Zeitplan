@@ -21,12 +21,12 @@ ha-Zeitplan verwendet die freigegebene deutsche Terminologie als verbindliche fa
 
 ## Umfang dieses Grundlagen-PRs
 
-Dieser PR legt das Begriffsverzeichnis, die Dateistruktur und erste Übersetzungsressourcen an. Er ändert absichtlich noch nicht die bestehende Kartenlogik und ersetzt noch keine hart codierten Texte. Die eigentliche Umstellung der UI erfolgt in separaten, überprüfbaren Schritten.
+Dieser PR legt das Begriffsverzeichnis, die Dateistruktur und erste Übersetzungsressourcen an und ergänzt die technische Übersetzungsfunktion der Lovelace-Karte. Die Funktion lädt die Sprachdateien anhand der Home-Assistant-Sprache, verwendet Englisch als Fallback und unterstützt benannte Platzhalter. Die bestehenden hart codierten UI-Texte werden in diesem Schritt noch nicht ersetzt; ihre Umstellung erfolgt schrittweise in separaten, überprüfbaren Änderungen.
 
 ## Geplante Umsetzung
 
 1. Native Integrationstexte und Entitäten auf Home-Assistant-Übersetzungen umstellen.
-2. Übersetzungsfunktion in der Lovelace-Karte ergänzen und sichtbare Texte schrittweise auf Schlüssel umstellen.
+2. Übersetzungsfunktion in der Lovelace-Karte bereitstellen (Locale-Erkennung, Laden der JSON-Ressourcen, englischer Fallback und Platzhalter). Anschließend sichtbare Texte schrittweise auf Schlüssel umstellen.
 3. Datums-, Uhrzeit-, Wochentags- und saisonale Bezeichnungen lokalisieren.
 4. Backend-Fehler für neue Antworten strukturiert mit stabilen Fehlercodes und Parametern bereitstellen. Bereits gespeicherte Protokolleinträge bleiben unverändert.
 5. Tests ergänzen, die Schlüsselgleichheit, Fallbacks, Locale-Verhalten und unveränderte technische Kennungen prüfen.
