@@ -132,6 +132,34 @@ def _invalidate_label_cache(cache: dict[str, Any]) -> None:
     cache["value"] = None
 
 
+def _schedule_targets_entity(
+    hass: HomeAssistant,
+    cache: dict[str, Any],
+    schedule: dict[str, Any],
+    entity_id: str,
+) -> bool:
+    """Return whether an active entity is a direct or current label target."""
+    if hass.states.get(entity_id) is None:
+        return False
+
+    effective_labels = None
+    for target in schedule.get("targets", []):
+        if not isinstance(target, dict):
+            continue
+        if target.get("entity_id") == entity_id:
+            return True
+
+        label_id = target.get("label_id")
+        if not isinstance(label_id, str) or not label_id:
+            continue
+        if effective_labels is None:
+            _labels, effective_labels = _get_cached_label_data(hass, cache)
+        if label_id in effective_labels.get(entity_id, []):
+            return True
+
+    return False
+
+
 def _register_label_cache_listeners(hass: HomeAssistant, entry: ConfigEntry, cache: dict[str, Any]) -> None:
     """Invalidate effective label data for every registry that can change inheritance."""
     def invalidate_label_cache(_event) -> None:
@@ -1131,7 +1159,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def ws_entity_toggle(hass, connection, msg):
         item = next((schedule for schedule in data["schedules"] if schedule.get("id") == msg["schedule_id"]), None)
         profile, _areas, _entity_areas, _floors, _entity_floors = access_context(connection)
-        if item is None or not profile_can(profile, "toggle") or not can_use_schedule(connection, item) or msg["entity_id"] not in [target["entity_id"] for target in item["targets"]]:
+        if (
+            item is None
+            or not profile_can(profile, "toggle")
+            or not can_use_schedule(connection, item)
+            or not _schedule_targets_entity(
+                hass, data["label_cache"], item, msg["entity_id"]
+            )
+        ):
             connection.send_error(msg["id"], "not_authorized", "Zeitplan oder Zielentität nicht gefunden oder keine Berechtigung")
             return
         item.setdefault("entity_enabled", {})[msg["entity_id"]] = msg["enabled"]
