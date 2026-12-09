@@ -346,11 +346,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if status.get("paused"):
                 persistent_notification.async_create(
                     hass,
-                    "Die Zeitplan-Engine wurde aus Sicherheitsgründen angehalten. "
+                    "Die Ausführung wurde aus Sicherheitsgründen angehalten. "
                     f"Grund: {status.get('reason') or 'Unbekannter Fehler'}. "
-                    "Bitte das Ausführungsprotokoll prüfen und die Engine anschließend "
-                    "über die Zeitplan-Karte manuell wiederherstellen.",
-                    title="Zeitplan: Sicherheitsmodus aktiv",
+                    "Bitte das Ausführungsprotokoll prüfen und die Ausführung anschließend "
+                    "über die Zeitplan-Karte manuell fortsetzen.",
+                    title="Zeitplan: Ausführung angehalten",
                     notification_id=notification_id,
                 )
             else:
@@ -589,7 +589,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             try:
                 event["live_condition"] = await live_condition_status(schedule, event["at"], calendar_cache, calendar_range)
             except Exception as err:
-                _LOGGER.exception("Live-Bedingungsprüfung fehlgeschlagen: %s", schedule.get("name"))
+                _LOGGER.exception("Aktuelle Bedingungsprüfung fehlgeschlagen: %s", schedule.get("name"))
                 event["live_condition"] = {"status": "unknown", "ok": False, "details": [{"ok": False, "label": f"Prüfung nicht möglich: {type(err).__name__}"}]}
 
         upcoming_events = [event for event in upcoming(90) if event["schedule_id"] in visible_ids]
@@ -852,7 +852,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         excluded = set(item.get("excluded_dates", []))
         excluded.add(occurrence_date)
         item["excluded_dates"] = sorted(excluded)
-        log(item, "occurrence_excluded", f"Einzeltermin am {occurrence_date} aus der Serie entfernt", user={"id": connection.user.id, "name": connection.user.name or connection.user.id}, event_type="audit")
+        log(item, "occurrence_excluded", f"Einzeltermin am {occurrence_date} ausgesetzt", user={"id": connection.user.id, "name": connection.user.name or connection.user.id}, event_type="audit")
         await persist()
         engine.reschedule()
         connection.send_result(msg["id"], {"excluded": True, "date": occurrence_date})
@@ -881,11 +881,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             return
         excluded = set(item.get("excluded_dates", []))
         if occurrence_date not in excluded:
-            connection.send_error(msg["id"], "not_excluded", "Dieser Termin ist nicht ausgenommen")
+            connection.send_error(msg["id"], "not_excluded", "Dieser Termin ist nicht ausgesetzt")
             return
         excluded.remove(occurrence_date)
         item["excluded_dates"] = sorted(excluded)
-        log(item, "occurrence_included", f"Einzeltermin am {occurrence_date} wieder in die Serie aufgenommen", user={"id": connection.user.id, "name": connection.user.name or connection.user.id}, event_type="audit")
+        log(item, "occurrence_included", f"Einzeltermin am {occurrence_date} wieder aktiviert", user={"id": connection.user.id, "name": connection.user.name or connection.user.id}, event_type="audit")
         await persist()
         engine.reschedule()
         connection.send_result(msg["id"], {"included": True, "date": occurrence_date})
@@ -923,11 +923,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not require_admin(connection, msg["id"]):
             return
         if not engine.safety_status["paused"]:
-            connection.send_result(msg["id"], {"resumed": False, "reason": "Engine ist nicht angehalten", "engine_safety": engine.safety_status})
+            connection.send_result(msg["id"], {"resumed": False, "reason": "Ausführung ist nicht angehalten", "engine_safety": engine.safety_status})
             return
         resumed = await engine.async_resume()
         if resumed:
-            log({"id": "engine", "name": "Zeitplan-Engine"}, "safety_resumed", "Sicherheitsmodus manuell aufgehoben; Engine wieder gestartet")
+            log({"id": "engine", "name": "Zeitplanausführung"}, "safety_resumed", "Ausführung nach Prüfung manuell fortgesetzt")
             await persist()
         connection.send_result(msg["id"], {"resumed": resumed, "engine_safety": engine.safety_status})
 
@@ -1038,7 +1038,7 @@ def _validate_condition_entities(hass: HomeAssistant, node: dict[str, Any] | Non
         return
     if kind == "vacation":
         if hass.states.get("switch.zeitplan_urlaub") is None:
-            raise ScheduleError("Der zentrale Urlaubs-Schalter switch.zeitplan_urlaub ist nicht verfügbar")
+            raise ScheduleError("Der zentrale Schalter für den Urlaubsmodus switch.zeitplan_urlaub ist nicht verfügbar")
         return
     entity_id = node["entity_id"]
     state = hass.states.get(entity_id)

@@ -87,7 +87,7 @@ def normalize_season_settings(value: dict[str, Any] | None) -> dict[str, Any]:
 
 def validate_season_day(item: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(item, dict):
-        raise ValueError("Eintrag muss ein Objekt sein")
+        raise ValueError("Saisonaler Tag muss ein Objekt sein")
     ident = str(item.get("id", "")).strip().lower()
     if not ident or len(ident) > 48 or not ident.replace("_", "").isalnum():
         raise ValueError("Ungültige Kennung")
@@ -109,7 +109,7 @@ def validate_season_day(item: dict[str, Any]) -> dict[str, Any]:
     if kind in ("easter_offset", "advent_offset"):
         offset = int(item.get("offset", 0))
         if not -366 <= offset <= 366:
-            raise ValueError("Tagesoffset muss zwischen -366 und 366 liegen")
+            raise ValueError("Tagesverschiebung muss zwischen -366 und +366 Tagen liegen")
         result["offset"] = offset
     elif kind == "fixed":
         month, day = int(item.get("month", 1)), int(item.get("day", 1))

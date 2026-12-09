@@ -66,7 +66,7 @@ def _validate_condition(node: Any, depth: int = 0) -> None:
         raise ScheduleError("Unbekannter Bedingungstyp")
     if kind == "vacation":
         if node.get("vacation_mode", "during") not in ("during", "outside"):
-            raise ScheduleError("Ungültige Urlaubsbedingung")
+            raise ScheduleError("Ungültige Bedingung zum Urlaubsmodus")
         return
     entity_id = node.get("entity_id")
     if not isinstance(entity_id, str) or "." not in entity_id:
@@ -74,7 +74,7 @@ def _validate_condition(node: Any, depth: int = 0) -> None:
     if kind == "binary":
         domain = entity_id.split(".", 1)[0]
         if domain not in ("input_boolean", "binary_sensor"):
-            raise ScheduleError("Die externe Binärbedingung benötigt eine input_boolean- oder binary_sensor-Entität")
+            raise ScheduleError("Für die Binärbedingung ist eine Bedingungsentität vom Typ input_boolean oder binary_sensor erforderlich")
         if node.get("state", "on") not in ("on", "off"):
             raise ScheduleError("Binärbedingungen erlauben nur Ein oder Aus")
     if kind == "zone":
@@ -266,7 +266,7 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
         weekdays = [int(day) for day in s.get("weekdays", [])]
         offset = int(s.get("offset", 0))
     except (TypeError, ValueError) as err:
-        raise ScheduleError("Wiederholung oder Offset ist ungültig") from err
+        raise ScheduleError("Wiederholung oder Zeitverschiebung ist ungültig") from err
     if interval < 1 or interval > 52:
         raise ScheduleError("Intervall muss zwischen 1 und 52 Wochen liegen")
     if repeat_type == "weekly" and (not weekdays or any(day not in range(7) for day in weekdays)):
@@ -275,17 +275,17 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
         weekdays = []
         interval = 1
     if offset < -120 or offset > 120 or offset % 5:
-        raise ScheduleError("Sonnenzeit-Offset muss zwischen -120 und +120 Minuten in 5-Minuten-Schritten liegen")
+        raise ScheduleError("Die Zeitverschiebung zum Sonnenaufgang oder Sonnenuntergang muss zwischen -120 und +120 Minuten in 5-Minuten-Schritten liegen")
     if time_type == "fixed" and offset != 0:
         s["offset"] = 0
 
     excluded_dates = s.get("excluded_dates", [])
     if not isinstance(excluded_dates, list) or len(excluded_dates) > 5000:
-        raise ScheduleError("Ausgenommene Kalendertage sind ungültig")
+        raise ScheduleError("Ausgesetzte Termine sind ungültig")
     try:
         excluded_dates = sorted({date.fromisoformat(str(value)).isoformat() for value in excluded_dates})
     except (TypeError, ValueError) as err:
-        raise ScheduleError("Ein ausgenommener Kalendertag ist ungültig") from err
+        raise ScheduleError("Ein ausgesetzter Termin ist ungültig") from err
 
     season = s.get("season")
     if season is not None:
@@ -312,9 +312,9 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
             start_offset = int(season.get("start_offset_days", 0))
             end_offset = int(season.get("end_offset_days", 0))
         except (TypeError, ValueError):
-            raise ScheduleError("Saison-Offsets müssen ganze Tage sein")
+            raise ScheduleError("Tagesverschiebungen müssen ganze Tage sein")
         if not -366 <= start_offset <= 366 or not -366 <= end_offset <= 366:
-            raise ScheduleError("Saison-Offsets müssen zwischen -366 und +366 Tagen liegen")
+            raise ScheduleError("Tagesverschiebungen müssen zwischen -366 und +366 Tagen liegen")
         s["season"] = {
             "enabled": True,
             "start_anchor": start_anchor,
@@ -395,7 +395,7 @@ def condition_matches(hass, node: dict[str, Any] | None) -> tuple[bool, str]:
             return False, f"{_entity_display_name(hass, entity_id)}: Urlaubsmodus ist nicht verfügbar"
         is_on = state_obj.state.casefold() in ("on", "true")
         ok = is_on if node.get("vacation_mode", "during") == "during" else not is_on
-        expected = "Urlaub aktiv" if node.get("vacation_mode", "during") == "during" else "kein Urlaub"
+        expected = "Urlaubsmodus aktiv" if node.get("vacation_mode", "during") == "during" else "Urlaubsmodus nicht aktiv"
         return ok, f"{_entity_display_name(hass, entity_id)}: {'muss im Urlaubsmodus sein' if node.get('vacation_mode', 'during') == 'during' else 'darf nicht im Urlaubsmodus sein'} (aktuell {'aktiv' if is_on else 'inaktiv'})"
     entity_id = node.get("entity_id", "")
     state_obj = hass.states.get(entity_id)

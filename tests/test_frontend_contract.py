@@ -25,8 +25,8 @@ class FrontendContractTests(unittest.TestCase):
     def test_advanced_attendance_has_optional_device_tracker_allowlist(self):
         self.assertIn("openAttendanceDevices()", self.source)
         self.assertIn("attendance_device_trackers:next.attendance_device_trackers??null", self.source)
-        self.assertIn("Alle DeviceTracker werden angeboten.", self.source)
-        self.assertIn("Alle DeviceTracker wieder verwenden", self.source)
+        self.assertIn("Alle Geräte-Tracker werden angeboten.", self.source)
+        self.assertIn("Alle Geräte-Tracker wieder verwenden", self.source)
 
     def test_target_picker_all_groups_excludes_ungrouped_entities_unless_no_groups_exist(self):
         self.assertIn("!groupId?(!(this.data?.groups||[]).length||(entityGroups[id]||[]).length>0)", self.source)

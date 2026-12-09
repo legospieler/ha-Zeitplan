@@ -2,7 +2,7 @@
 
 <div align="center">
 
-**Flexible Zeitsteuerung mit Bedingungen, Kalendern und Benutzerrechten**
+**Flexible Zeitplanung mit Bedingungen, Kalendern und Benutzerrechten**
 
 [![Open ha-Zeitplan in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=legospieler&repository=ha-zeitplan&category=integration)
 
@@ -29,7 +29,7 @@ Eigenständige Drittanbieter-Komponenten und Home Assistant selbst werden durch 
 
 <img src="custom_components/zeitplan/brand/icon.png" alt="ha-Zeitplan – Uhr, Sonne und Automatisierung" width="180" />
 
-Zeitplan ergänzt Home Assistant um eine zentrale, visuelle Zeitsteuerung. Zeitpläne werden direkt in Home Assistant gespeichert und von einer eigenen Scheduler-Engine ausgeführt.
+Zeitplan ergänzt Home Assistant um eine zentrale, visuelle Zeitplanung. Zeitpläne werden direkt in Home Assistant gespeichert. Die Zeitplansteuerung berechnet kommende Termine; die Ausführungssteuerung prüft Bedingungen und führt Aktionen aus.
 
 Typische Anwendungsfälle:
 
@@ -37,7 +37,7 @@ Typische Anwendungsfälle:
 - Rollläden und andere Geräte an ausgewählten Wochentagen und in bestimmten Wochenabständen steuern.
 - Aktionen nur ausführen, wenn bestimmte Personen zu Hause oder nicht zu Hause sind.
 - Mehrere Anwesenheitsregeln kombinieren, zum Beispiel: *Person A und B müssen zu Hause sein, Person C darf nicht zu Hause sein.*
-- Zeitpläne an Urlaub, Kalendertermine oder saisonale Zeiträume koppeln.
+- Zeitpläne an den Urlaubsmodus, Kalendertermine oder saisonale Zeiträume koppeln.
 - Unterschiedliche Benutzer dürfen je nach Rolle nur bestimmte Zeitpläne und Geräte sehen oder bedienen.
 
 Zeitplan arbeitet unabhängig von bestehenden Home-Assistant-Automationen. Bestehende Automationen werden weder ersetzt noch verändert.
@@ -51,16 +51,16 @@ Jeder Zeitplan besitzt einen Namen, einen Aktivierungsstatus und mindestens eine
 | Einstellung | Möglichkeiten |
 |---|---|
 | Ausführungszeit | Feste Uhrzeit, Sonnenaufgang oder Sonnenuntergang |
-| Sonnenzeit-Offset | Vor oder nach dem Sonnenereignis, in 5-Minuten-Schritten von -120 bis +120 Minuten |
+| Zeitverschiebung zum Sonnenereignis | Vor oder nach dem Sonnenereignis, in 5-Minuten-Schritten von -120 bis +120 Minuten |
 | Wiederholung | Einmalig oder wöchentlich |
 | Wochentage | Frei kombinierbare Wochentage |
 | Wochenintervall | Jede Woche oder alle 2 bis 52 Wochen |
 | Gültigkeit | Startdatum und optionales Enddatum |
-| Einzeltermine | Einzelne Vorkommen einer Serie ausnehmen oder wieder aufnehmen |
+| Einzeltermine | Einzelne Termine einer Serie aussetzen oder wieder aktivieren |
 
 Bei einer einmaligen Ausführung wird das Startdatum als Ausführungstag verwendet. Bei einer wöchentlichen Serie bilden Startdatum und gewähltes Wochenintervall die Grundlage der Wiederholung.
 
-Einzelne Termine können aus einer Serie entfernt werden, ohne den gesamten Zeitplan zu ändern. Sie lassen sich später wieder aktivieren.
+Einzelne Termine können aus einer Serie ausgesetzt werden, ohne den Zeitplan oder die übrigen Termine zu verändern. Ausgesetzte Termine lassen sich später wieder aktivieren.
 
 ### Mehrere Aktionen pro Zeitplan
 
@@ -133,7 +133,7 @@ Die Integration stellt den Schalter **switch.zeitplan_urlaub** bereit. Dieser St
 
 Ein Zeitplan kann festlegen:
 
-- keine Urlaubsprüfung,
+- keine Bedingung zum Urlaubsmodus,
 - nur während des aktivierten Urlaubsmodus ausführen,
 - nur außerhalb des Urlaubsmodus ausführen.
 
@@ -146,7 +146,7 @@ Möglich sind:
 - Prüfung, ob zu diesem Zeitpunkt ein Kalendereintrag aktiv ist,
 - Prüfung anhand eines Suchtextes im Titel des Kalendereintrags.
 
-Die Kalenderprüfung wird auch in der Live-Bedingungsanzeige des Kalenders berücksichtigt.
+Die Kalenderprüfung wird auch bei der Anzeige der aktuellen Bedingungsprüfung im Kalender berücksichtigt.
 
 ### Saisonbedingungen
 
@@ -173,10 +173,10 @@ Der Kalender zeigt unter anderem:
 
 - geplante Zeitpunkte und Zeitplannamen,
 - Aktivierungs- und Ausführungsstatus,
-- ausgenommene Einzeltermine,
-- eine zusätzliche Live-Prüfung der Bedingungen.
+- ausgesetzte Termine,
+- eine zusätzliche Anzeige der aktuellen Bedingungsprüfung.
 
-Die Live-Prüfung zeigt, ob die Bedingungen mit den aktuellen Zuständen erfüllt wären. Sie ist rein lesend und löst keine Aktionen aus. Beim Öffnen eines Termins können die einzelnen Prüfergebnisse eingesehen werden. Die Anzeige aktualisiert sich bei relevanten Zustandsänderungen und zusätzlich regelmäßig.
+Die aktuelle Bedingungsprüfung zeigt, ob die Bedingungen anhand der gegenwärtigen Zustände erfüllt wären. Sie ist rein lesend und löst keine Aktionen aus. Beim Öffnen eines Termins können die einzelnen Prüfergebnisse eingesehen werden. Die Anzeige aktualisiert sich bei relevanten Zustandsänderungen und zusätzlich regelmäßig.
 
 ~~~yaml
 type: custom:zeitplan-calendar-card
@@ -186,7 +186,7 @@ grid_options:
 
 ### Zeitplan – Übersicht – Verwendete Zielentitäten
 
-Listet ausschließlich die in Zeitplänen verwendeten **Zielentitäten** auf. Unter jeder Entität erscheinen alle zugehörigen Zeitplanserien mit Status, Aktion, Ausführungszeit, Wiederholung, Gültigkeitszeitraum und Bedingungen einschließlich saisonaler Zeiträume. Über „Serie öffnen“ gelangst du direkt zu den Details der jeweiligen Serie. Je nach Berechtigung stehen außerdem dieselben Aktionen wie in „Alle Zeitpläne“ zur Verfügung: Aktivieren/Deaktivieren, Bearbeiten, Kopieren und Löschen. Die Karte „Alle Zeitpläne“ zeigt dieselben ausführlichen Informationen zu Wiederholung, Gültigkeit und Bedingungen.
+Listet ausschließlich die in Zeitplänen verwendeten **Zielentitäten** auf. Unter jeder Entität erscheinen alle zugehörigen Serien mit Status, Aktion, Ausführungszeit, Wiederholung, Gültigkeitszeitraum und Bedingungen einschließlich saisonaler Zeiträume. Über „Serie öffnen“ gelangst du direkt zu den Details der jeweiligen Serie. Je nach Berechtigung stehen außerdem dieselben Aktionen wie in „Alle Zeitpläne“ zur Verfügung: Aktivieren/Deaktivieren, Bearbeiten, Kopieren und Löschen. Die Karte „Alle Zeitpläne“ zeigt dieselben ausführlichen Informationen zu Wiederholung, Gültigkeit und Bedingungen.
 
 ~~~yaml
 type: custom:zeitplan-entities-card
@@ -212,7 +212,7 @@ type: custom:zeitplan-history-card
 
 ### Zeitplan – Verwaltung – Saisonale Tage
 
-Zentrale Administrationskarte zur Pflege des saisonalen Kalenders. Hier werden Kalenderquellen aktiviert, saisonale Tage verwaltet und eigene Einträge angelegt.
+Zentrale Administrationskarte zur Pflege des Saisonkalenders. Hier werden Kalenderquellen aktiviert und saisonale Tage verwaltet. Zusätzlich können eigene saisonale Tage angelegt werden.
 
 ~~~yaml
 type: custom:zeitplan-season-card
@@ -238,7 +238,7 @@ type: custom:zeitplan-groups-card
 
 Die rollenbasierte Zugriffsbeschränkung ist bei einer Neuinstallation zunächst deaktiviert. Sie kann von einem Home-Assistant-Administrator in der Rollenkarte eingeschaltet werden.
 
-In der Karte **Entitätengruppen** lässt sich außerdem zentral festlegen, welche `device_tracker` bei erweiterten Anwesenheitsbedingungen angeboten werden. Solange keine eigene Geräteliste gespeichert ist, stehen wie bisher alle DeviceTracker zur Verfügung. Wird eine Liste angelegt, erscheinen nur die darin ausgewählten Geräte. Home-Assistant-Personen bleiben immer zusätzlich verfügbar und werden weiterhin wie bisher in der einfachen Anwesenheitsauswahl angeboten. Über **Alle DeviceTracker wieder verwenden** lässt sich die Einschränkung jederzeit zurücksetzen.
+In der Karte **Entitätengruppen** lässt sich außerdem zentral festlegen, welche `device_tracker` bei erweiterten Anwesenheitsbedingungen angeboten werden. Solange keine eigene Geräteliste gespeichert ist, stehen wie bisher alle Geräte-Tracker zur Verfügung. Wird eine Liste angelegt, erscheinen nur die darin ausgewählten Geräte. Home-Assistant-Personen bleiben immer zusätzlich verfügbar und werden weiterhin wie bisher in der einfachen Anwesenheitsauswahl angeboten. Über **Alle Geräte-Tracker wieder verwenden** lässt sich die Einschränkung jederzeit zurücksetzen.
 
 Die Administration ist in zwei Karten aufgeteilt:
 
@@ -274,7 +274,7 @@ Home-Assistant-Administratoren behalten immer Vollzugriff. Ist die Rollenfunktio
 
 ## Saisonale Tage
 
-Der zentrale saisonale Katalog unterstützt mehrere Kalenderquellen und eigene Einträge.
+Der zentrale Saisonkalender unterstützt mehrere Kalenderquellen und eigene saisonale Tage.
 
 ### Kalenderquellen
 
@@ -283,9 +283,9 @@ Der zentrale saisonale Katalog unterstützt mehrere Kalenderquellen und eigene E
 | Christlicher Kalender | Bewegliche und feste christliche Tage, Advents- und Osterbezüge | Aktiv |
 | Islamischer Kalender | Islamische Feiertage und Gedenktage | Deaktiviert |
 | Deutsche Feiertage (nicht kirchlich) | Derzeit Tag der Arbeit und Tag der Deutschen Einheit | Deaktiviert |
-| Eigene Einträge | Selbst definierte saisonale Tage | Immer verfügbar |
+| Eigene saisonale Tage | Selbst definierte saisonale Tage | Immer verfügbar |
 
-Die Kalenderquellen können unabhängig voneinander aktiviert werden. Werden christlicher und islamischer Kalender deaktiviert, bleiben eigene Einträge weiterhin erhalten.
+Die Kalenderquellen können unabhängig voneinander aktiviert werden. Werden christlicher und islamischer Kalender deaktiviert, bleiben eigene saisonale Tage weiterhin erhalten.
 
 ### Berechnungsarten
 
@@ -300,7 +300,7 @@ Eigene saisonale Tage können auf unterschiedliche Weise berechnet werden:
 
 Damit lassen sich auch wiederkehrende Tage pflegen, die nicht jedes Jahr auf dasselbe Kalenderdatum fallen.
 
-Ostersonntag ist als zentrale Berechnungsgrundlage geschützt und kann nicht gelöscht oder bearbeitet werden. Andere saisonale Einträge können verwaltet und gelöscht werden.
+Ostersonntag ist als zentrale Berechnungsgrundlage geschützt und kann nicht gelöscht oder bearbeitet werden. Andere saisonale Tage können verwaltet und gelöscht werden.
 
 ### Islamischer Kalender
 
@@ -308,9 +308,9 @@ Für die Berechnung islamischer Daten stehen die vorgesehenen Kalenderverfahren 
 
 Islamische Feiertage können je nach Land, religiöser Gemeinschaft und örtlicher Festlegung abweichen. Berechnete Daten sind deshalb als Orientierung zu verstehen und sollten bei Bedarf lokal angepasst werden. Insbesondere Diyanet-Näherungen sind keine amtliche Bestätigung eines konkreten Feiertagsdatums.
 
-## Ausführung und Scheduler
+## Zeitplansteuerung und Ausführung
 
-Die Integration verwendet einen zentralen Scheduler-Timer. Es wird nicht für jeden Zeitplan ein eigener dauerhaft laufender Timer angelegt.
+Die Zeitplansteuerung verwendet einen zentralen Timer. Es wird nicht für jeden Zeitplan ein eigener dauerhaft laufender Timer angelegt.
 
 - Nach Änderungen an Zeitplänen wird der nächste Termin neu berechnet.
 - Sonnenaufgang und Sonnenuntergang werden anhand des in Home Assistant konfigurierten Standorts ermittelt.
@@ -326,16 +326,16 @@ Zeitplan soll Fehler isolieren und nicht den Betrieb von Home Assistant gefährd
 
 Fehler beim Aufruf eines Home-Assistant-Dienstes werden für die jeweilige Aktion protokolliert. Je nach Einstellung wird anschließend mit weiteren Aktionen desselben Zeitplans fortgefahren oder die Aktionskette beendet.
 
-### Sicherheitsmodus der Engine
+### Ausführung angehalten
 
-Drei aufeinanderfolgende unerwartete Fehler im zentralen Ausführungspfad lösen den Sicherheitsmodus aus:
+Drei aufeinanderfolgende unerwartete Fehler im zentralen Ausführungspfad führen dazu, dass die Ausführung angehalten wird:
 
-1. Die Zeitplan-Engine wird angehalten.
+1. Die Ausführung wird angehalten.
 2. Es werden keine weiteren Zeitpläne ausgeführt.
 3. Der Fehlergrund wird gespeichert und als persistente Home-Assistant-Benachrichtigung angezeigt.
 4. Der angehaltene Zustand bleibt auch nach einem Home-Assistant-Neustart erhalten.
 
-Home Assistant und andere Integrationen laufen weiter. Nach Prüfung des Protokolls kann ein Administrator die Engine über **„Nach Prüfung wiederherstellen“** in der Zeitplan-Karte manuell fortsetzen. Verpasste Ausführungen werden dabei nicht nachgeholt.
+Home Assistant und andere Integrationen laufen weiter. Nach Prüfung des Protokolls kann ein Administrator die Ausführung über **„Nach Prüfung fortsetzen“** in der Zeitplan-Karte manuell freigeben. Verpasste Ausführungen werden dabei nicht nachgeholt.
 
 Das Ausführungsprotokoll ist auf die letzten 1.000 Einträge begrenzt.
 
