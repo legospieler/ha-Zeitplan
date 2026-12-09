@@ -50,6 +50,16 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("matching_ids", integration)
         self.assertIn("EVENT_LABEL_REGISTRY_UPDATED", integration)
 
+    def test_label_action_history_records_each_entity_and_outcome(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("entity_id=None, label_id=None", integration)
+        self.assertIn('entry["entity_id"] = entity_id', integration)
+        self.assertIn('entry["label_id"] = label_id', integration)
+        self.assertIn('entity_ids.add(entity_id)', integration)
+        for status in ('"executed"', '"skipped"', '"error"'):
+            self.assertIn(status, integration)
+        self.assertIn('label_id=target.get("label_id")', integration)
+
     def test_label_targets_are_admin_only(self):
         access = (JS.parents[1] / "access_control.py").read_text(encoding="utf-8")
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
