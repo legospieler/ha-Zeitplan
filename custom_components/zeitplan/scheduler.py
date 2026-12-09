@@ -100,7 +100,7 @@ class ScheduleEngine:
             self._cancel()
             self._cancel = None
         self._next_run = None
-        _LOGGER.critical("Zeitplan-Sicherheitsmodus aktiviert; Engine angehalten: %s", self._pause_reason)
+        _LOGGER.critical("Ausführung angehalten: %s", self._pause_reason)
         await self._publish_safety_state()
 
     async def async_resume(self) -> bool:
@@ -114,7 +114,7 @@ class ScheduleEngine:
         self._last_error = ""
         await self._publish_safety_state()
         self.reschedule()
-        _LOGGER.warning("Zeitplan-Engine wurde manuell aus dem Sicherheitsmodus wiederhergestellt")
+        _LOGGER.warning("Zeitplanausführung wurde nach Prüfung manuell fortgesetzt")
         return not self._paused
 
     def due_for_day(self, schedule: dict[str, Any], day: date, *, include_excluded: bool = False) -> datetime | None:
@@ -209,7 +209,7 @@ class ScheduleEngine:
                         candidates.append((due, schedule))
                         break
         except Exception as err:
-            _LOGGER.exception("Zeitplan-Scheduler konnte keinen nächsten Termin berechnen")
+            _LOGGER.exception("Der nächste Ausführungstermin konnte nicht berechnet werden")
             self.hass.async_create_task(self._trip_safety("Fehler bei der Terminberechnung", err))
             return
 
@@ -222,8 +222,8 @@ class ScheduleEngine:
                 self._cancel = async_track_point_in_time(self.hass, wake_callback, wake_at)
             except Exception as err:
                 self._next_run = None
-                _LOGGER.exception("Zeitplan-Scheduler konnte den Wartetimer nicht registrieren")
-                self.hass.async_create_task(self._trip_safety("Fehler beim Registrieren des Scheduler-Timers", err))
+                _LOGGER.exception("Timer für die nächste Prüfung konnte nicht eingerichtet werden")
+                self.hass.async_create_task(self._trip_safety("Fehler beim Einrichten des Zeitplantimers", err))
             return
 
         next_due = min(item[0] for item in candidates)
@@ -235,8 +235,8 @@ class ScheduleEngine:
             self._cancel = async_track_point_in_time(self.hass, due_callback, next_due)
         except Exception as err:
             self._next_run = None
-            _LOGGER.exception("Zeitplan-Scheduler konnte den nächsten Termin nicht registrieren")
-            self.hass.async_create_task(self._trip_safety("Fehler beim Registrieren des Scheduler-Timers", err))
+            _LOGGER.exception("Timer für den nächsten Ausführungstermin konnte nicht eingerichtet werden")
+            self.hass.async_create_task(self._trip_safety("Fehler beim Einrichten des Zeitplantimers", err))
 
     async def _on_timer(
         self,
@@ -276,10 +276,10 @@ class ScheduleEngine:
                             self._last_error = f"{type(err).__name__}: {err}"[:500]
                             _LOGGER.exception("Unerwarteter Zeitplanfehler (%s/%s)", self._consecutive_failures, self._max_consecutive_failures)
                             try:
-                                self._log(schedule, "error", f"Unerwarteter Engine-Fehler: {self._last_error}", scheduled_for)
+                                self._log(schedule, "error", f"Unerwarteter Fehler bei der Ausführung: {self._last_error}", scheduled_for)
                                 await self._persist()
                             except Exception:
-                                _LOGGER.exception("Fehler beim Speichern des Engine-Fehlers")
+                                _LOGGER.exception("Fehler beim Speichern des Ausführungsfehlers")
                             if self._consecutive_failures >= self._max_consecutive_failures:
                                 await self._trip_safety(
                                     f"{self._consecutive_failures} aufeinanderfolgende kritische Ausführungsfehler", err
