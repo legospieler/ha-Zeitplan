@@ -1434,30 +1434,29 @@ class ZeitplanCardEditor extends HTMLElement {
   setConfig(config) { this.config=config||{}; this.render(); }
   set hass(hass) {
     this._hass=hass;
-    // Keep ha-form and its active entity/area selector alive. Rebuilding the
-    // editor on every HA state update closes the selector before a choice.
-    const form=this.querySelector('ha-form');
-    if(form){form.hass=hass;return;}
+    const locale=this.getLocale(),form=this.querySelector('ha-form');
+    if(form&&locale===this._editorLocale){form.hass=hass;return;}
     this.render();
   }
+  getLocale() {
+    const requested=this._hass?.locale?.language||this._hass?.language||(typeof navigator!=="undefined"?navigator.language:"en")||"en";
+    const language=String(requested).trim().replace("_","-").split("-")[0].toLowerCase();
+    return CARD_SUPPORTED_LOCALES.has(language)?language:"en";
+  }
   connectedCallback() { this.render(); }
-  render() {
+  async render() {
     if(!this._hass) return;
+    const locale=this.getLocale(),requestId=(this._editorRequestId||0)+1;
+    this._editorRequestId=requestId;this._editorLocale=locale;
+    const [fallback,localized]=await Promise.all([loadCardTranslations("en").catch(()=>({})),locale==="en"?loadCardTranslations("en").catch(()=>({})):loadCardTranslations(locale).catch(()=>({}))]);
+    if(requestId!==this._editorRequestId)return;
+    const t=key=>localized[key]??fallback[key]??key;
     this.innerHTML='<ha-form></ha-form>';
-    const form=this.querySelector('ha-form');
-    form.hass=this._hass;
+    const form=this.querySelector('ha-form');form.hass=this._hass;
     form.data={title:this.config?.title||'Zeitplan',default_area:this.config?.default_area||''};
-    form.schema=[
-      {name:'title',label:this.t('editor.config_title'),selector:{text:{}}},
-      {name:'default_area',label:this.t('editor.config_area'),selector:{area:{}}}
-    ];
+    form.schema=[{name:'title',label:t('editor.config_title'),selector:{text:{}}},{name:'default_area',label:t('editor.config_area'),selector:{area:{}}}];
     form.computeLabel=schema=>schema.label||schema.name;
-    form.addEventListener('value-changed',ev=>{
-      ev.stopPropagation();
-      const config={...this.config,title:ev.detail.value.title||'Zeitplan',default_area:ev.detail.value.default_area||''};
-      this.config=config;
-      this.dispatchEvent(new CustomEvent('config-changed',{detail:{config},bubbles:true,composed:true}));
-    });
+    form.addEventListener('value-changed',ev=>{ev.stopPropagation();const config={...this.config,title:ev.detail.value.title||'Zeitplan',default_area:ev.detail.value.default_area||''};this.config=config;this.dispatchEvent(new CustomEvent('config-changed',{detail:{config},bubbles:true,composed:true}));});
   }
 }
 if(!customElements.get('zeitplan-card-editor'))customElements.define('zeitplan-card-editor',ZeitplanCardEditor);
