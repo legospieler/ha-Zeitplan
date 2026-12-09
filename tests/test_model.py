@@ -55,6 +55,37 @@ class ScheduleModelTests(unittest.TestCase):
         self.assertEqual(target["label_id"], "lights")
         self.assertNotIn("entity_id", target)
 
+    def test_label_action_resolves_command_for_each_entity_domain(self):
+        target = {
+            "label_id": "mixed",
+            "service": "homeassistant.turn_on",
+            "label_actions": {
+                "light": {"service": "light.turn_on", "service_data": {"brightness_pct": 45}},
+                "switch": {"action": "none"},
+            },
+        }
+        light = model.resolve_label_target_action(target, "light.kitchen")
+        self.assertEqual(light["service"], "light.turn_on")
+        self.assertEqual(light["service_data"], {"brightness_pct": 45})
+        switch = model.resolve_label_target_action(target, "switch.socket")
+        self.assertTrue(switch["_no_action"])
+        self.assertEqual(switch["label_id"], "mixed")
+
+    def test_label_action_for_new_domain_defaults_to_no_action(self):
+        target = {
+            "label_id": "mixed",
+            "label_actions": {"light": {"service": "light.turn_on", "service_data": {}}},
+        }
+        resolved = model.resolve_label_target_action(target, "cover.blind")
+        self.assertTrue(resolved["_no_action"])
+        self.assertEqual(resolved["entity_id"], "cover.blind")
+
+    def test_legacy_label_action_keeps_generic_service(self):
+        target = {"label_id": "lights", "service": "homeassistant.turn_off", "service_data": {}}
+        resolved = model.resolve_label_target_action(target, "light.kitchen")
+        self.assertEqual(resolved["service"], "homeassistant.turn_off")
+        self.assertEqual(resolved["entity_id"], "light.kitchen")
+
     def test_label_target_accepts_domain_specific_actions(self):
         s = self.base()
         s["targets"] = [{
