@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 
 INIT = Path(__file__).parents[1] / "custom_components" / "zeitplan" / "__init__.py"
-HELPERS = {"_register_label_cache_listeners", "_register_runtime_cleanup", "async_unload_entry"}
+HELPERS = {"_register_label_cache_listeners", "_register_runtime_cleanup", "_register_frontend_module", "async_unload_entry"}
 
 
 class FakeBus:
@@ -85,10 +85,23 @@ class LifecycleTests(unittest.TestCase):
             interval_unsubscribed[0] += 1
 
         self.interval_unsubscribed_count = lambda: interval_unsubscribed[0]
+        self.frontend_added = []
+        self.frontend_removed = []
+
+        def remove_frontend_url(_hass, url):
+            self.frontend_removed.append(url)
+            raise KeyError(url)
+
         self.namespace = {
             "DOMAIN": "zeitplan",
+            "CARD_RESOURCE_URL": "/zeitplan/zeitplan-card-0.5.9-beta.3.js",
+            "LEGACY_CARD_RESOURCE_URLS": (
+                "/zeitplan/zeitplan-card-0.5.6.js",
+                "/zeitplan/zeitplan-card-0.5.9.js",
+            ),
+            "add_extra_js_url": lambda _hass, url: self.frontend_added.append(url),
+            "remove_extra_js_url": remove_frontend_url,
             "PLATFORMS": ["switch"],
-            "remove_extra_js_url": lambda *_args: None,
             "label_registry": SimpleNamespace(
                 EVENT_LABEL_REGISTRY_UPDATED="label_registry_updated"
             ),
@@ -112,6 +125,53 @@ class LifecycleTests(unittest.TestCase):
             unsubscribe_interval,
             self.bus.async_listen("core_config_updated", lambda _event: None),
         )
+
+    def test_frontend_module_is_registered_only_once_per_home_assistant_runtime(self):
+        domain_data = {}
+        hass = SimpleNamespace()
+
+        self.namespace["_register_frontend_module"](hass, domain_data)
+        self.namespace["_register_frontend_module"](hass, domain_data)
+
+        self.assertEqual(
+            self.frontend_removed,
+            [
+                "/zeitplan/zeitplan-card-0.5.6.js",
+                "/zeitplan/zeitplan-card-0.5.9.js",
+            ],
+        )
+        self.assertEqual(
+            self.frontend_added,
+            ["/zeitplan/zeitplan-card-0.5.9-beta.3.js"],
+        )
+        self.assertTrue(domain_data["frontend_module_registered"])
+
+    def test_successful_integration_unload_keeps_frontend_module_for_reload(self):
+        domain_data = {
+            "frontend_registered": True,
+            "frontend_module_registered": True,
+            "entry-1": {"websocket_active": True},
+        }
+
+        async def unload_platforms(_entry, _platforms):
+            return True
+
+        hass = SimpleNamespace(
+            config_entries=SimpleNamespace(async_unload_platforms=unload_platforms),
+            data={"zeitplan": domain_data},
+        )
+        entry = SimpleNamespace(entry_id="entry-1")
+
+        result = asyncio.run(self.namespace["async_unload_entry"](hass, entry))
+
+        self.assertTrue(result)
+        self.assertNotIn("entry-1", domain_data)
+        self.assertTrue(domain_data["frontend_module_registered"])
+        self.assertEqual(self.frontend_removed, [])
+
+        # The next setup in the same HA runtime must reuse the existing registration.
+        self.namespace["_register_frontend_module"](hass, domain_data)
+        self.assertEqual(self.frontend_added, [])
 
     def test_successful_unload_releases_all_seven_resources(self):
         self.assertEqual(len(self.entry.unload_callbacks), 7)
