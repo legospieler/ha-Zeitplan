@@ -99,6 +99,10 @@ def profile_can(profile: dict[str, Any] | None, permission: str) -> bool:
 
 def _scope_allows(entity_id: str, scope: dict[str, Any], entity_groups: dict[str, list[str]],
                   entity_areas: dict[str, str], entity_floors: dict[str, str], require_group: bool = True) -> bool:
+    domain = entity_id.split(".", 1)[0]
+    # Persons and zones are explicitly granted by role entity-type scope.
+    if domain in ("person", "zone"):
+        return domain in set(scope.get("types", []))
     assigned = set(entity_groups.get(entity_id, []))
     if require_group and (not assigned or not assigned.intersection(scope.get("groups", []))):
         return False
@@ -141,8 +145,13 @@ def condition_entity_ids(node: dict[str, Any] | None) -> set[str]:
             result.add(value)
     elif kind in ("home", "away", "zone", "binary"):
         value = node.get("entity_id")
-        if isinstance(value, str) and value and not value.startswith("person."):
+        if isinstance(value, str) and value:
             result.add(value)
+        if kind == "zone":
+            zone_ids = node.get("zone_entity_ids")
+            if not isinstance(zone_ids, list):
+                zone_ids = [node.get("zone_entity_id")]
+            result.update(zone_id for zone_id in zone_ids if isinstance(zone_id, str) and zone_id)
     return result
 
 
