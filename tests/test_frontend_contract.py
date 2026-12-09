@@ -44,7 +44,7 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn('class="label-pick"', self.source)
         self.assertIn("row.dataset.labelId", self.source)
         self.assertIn("label_id?{label_id,service,service_data,value_label}", self.source)
-        self.assertIn('"label_id": label_id', integration)
+        self.assertIn('target.get("label_id")', integration)
         self.assertIn("homeassistant.turn_on", integration)
         self.assertIn("homeassistant.turn_off", integration)
         self.assertIn("matching_ids", integration)
