@@ -11,7 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.helpers.storage import Store
-from homeassistant.helpers import area_registry, device_registry, entity_registry, floor_registry
+from homeassistant.helpers import area_registry, device_registry, entity_registry, floor_registry, label_registry
 from homeassistant.helpers import config_validation as cv
 from homeassistant.components import websocket_api, persistent_notification
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
@@ -87,7 +87,51 @@ def _floor_data(hass: HomeAssistant) -> tuple[list[dict[str, str]], dict[str, st
     return floor_list, entity_floors
 
 
-def _entity_catalogue(hass: HomeAssistant, areas: dict[str, str], floors: dict[str, str]) -> list[dict[str, Any]]:
+def _build_label_data(hass: HomeAssistant) -> tuple[list[dict[str, str]], dict[str, list[str]]]:
+    """Build effective label assignments once from Home Assistant registries."""
+    labels = label_registry.async_get(hass)
+    areas = area_registry.async_get(hass)
+    devices = device_registry.async_get(hass)
+    entities = entity_registry.async_get(hass)
+
+    # Iterate devices through the supported config-entry API, not the deprecated mapping.
+    device_entries = {}
+    for config_entry in hass.config_entries.async_entries():
+        for device in device_registry.async_entries_for_config_entry(devices, config_entry.entry_id):
+            device_entries[device.id] = device
+
+    label_list = [
+        {"label_id": item.label_id, "name": item.name}
+        for item in labels.labels.values()
+    ]
+    label_list.sort(key=lambda item: item["name"].casefold())
+    area_labels = {item.id: set(item.labels) for item in areas.areas.values()}
+    entity_labels: dict[str, list[str]] = {}
+    for entity in entities.entities.values():
+        assigned = set(entity.labels)
+        device = device_entries.get(entity.device_id) if entity.device_id else None
+        if device:
+            assigned.update(device.labels)
+        area_id = entity.area_id or (device.area_id if device else None)
+        if area_id:
+            assigned.update(area_labels.get(area_id, set()))
+        if assigned:
+            entity_labels[entity.entity_id] = sorted(assigned)
+    return label_list, entity_labels
+
+
+def _get_cached_label_data(hass: HomeAssistant, cache: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, list[str]]]:
+    """Return cached labels, rebuilding only after a registry change."""
+    if cache.get("value") is None:
+        cache["value"] = _build_label_data(hass)
+    return cache["value"]
+
+
+def _invalidate_label_cache(cache: dict[str, Any]) -> None:
+    """Invalidate the effective-label snapshot after a registry update."""
+    cache["value"] = None
+
+def _entity_catalogue(hass: HomeAssistant, areas: dict[str, str], floors: dict[str, str], labels: dict[str, list[str]] | None = None) -> list[dict[str, Any]]:
     """Build the central catalogue from Home Assistant's entity registry."""
     registry = entity_registry.async_get(hass)
     result = []
@@ -99,6 +143,7 @@ def _entity_catalogue(hass: HomeAssistant, areas: dict[str, str], floors: dict[s
             "domain": entry.domain,
             "area_id": areas.get(entry.entity_id),
             "floor_id": floors.get(entry.entity_id),
+            "labels": (labels or {}).get(entry.entity_id, []),
         })
     return sorted(result, key=lambda item: (item["domain"], item["name"].casefold()))
 
@@ -189,8 +234,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "roles_enabled": bool(saved.get("roles_enabled", False)),
         "persist_lock": asyncio.Lock(),
         "engine": None,
+        "label_cache": {"value": None},
     }
     domain_data[entry.entry_id] = data
+
+    def invalidate_label_cache(_event) -> None:
+        _invalidate_label_cache(data["label_cache"])
+
+    for registry_event in (
+        label_registry.EVENT_LABEL_REGISTRY_UPDATED,
+        entity_registry.EVENT_ENTITY_REGISTRY_UPDATED,
+        device_registry.EVENT_DEVICE_REGISTRY_UPDATED,
+        area_registry.EVENT_AREA_REGISTRY_UPDATED,
+    ):
+        entry.async_on_unload(hass.bus.async_listen(registry_event, invalidate_label_cache))
 
     async def persist() -> None:
         async with data["persist_lock"]:
@@ -554,13 +611,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "upcoming": [], "calendar_events": [], "conflicts": [],
                 "predefined_entities": [], "all_entities": [],
                 "all_entities_allowed": False, "location_entities": [],
-                "areas": areas, "floors": floors, "entity_areas": {}, "entity_floors": {},
+                "areas": areas, "floors": floors, "labels": [], "entity_areas": {}, "entity_floors": {}, "entity_labels": {},
                 "access_profile": None, "zones": _zone_list(hass),
                 "season_days": data["season_days"], "season_settings": data["season_settings"],
                 "season_preview": season_preview(), "engine_safety": engine.safety_status,
             })
             return
 
+        labels, entity_labels = _get_cached_label_data(hass, data["label_cache"])
         entity_groups = data["access_control"]["entity_groups"]
         all_states = hass.states.async_all()
         allowed_entities = [
@@ -645,6 +703,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "all_entities": allowed_entities,
             "entity_groups": entity_groups,
             "groups": data["access_control"]["groups"],
+            "labels": [item for item in labels if any(item["label_id"] in entity_labels.get(entity_id, []) for entity_id in allowed_set)],
+            "entity_labels": {key: value for key, value in entity_labels.items() if key in allowed_set},
             "all_entities_allowed": bool(profile.get("admin") or profile.get("unrestricted") or profile.get("allow_ungrouped") or not data["access_control"]["groups"]),
             "areas": areas,
             "floors": floors,
@@ -689,6 +749,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             return
         areas, entity_areas = _area_data(hass)
         floors, entity_floors = _floor_data(hass)
+        labels, entity_labels = _get_cached_label_data(hass, data["label_cache"])
         users = await hass.auth.async_get_users()
         connection.send_result(msg["id"], {
             "roles_enabled": data["roles_enabled"],
@@ -704,7 +765,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "profiles": data["access_control"]["users"],
             "areas": areas,
             "floors": floors,
-            "entities": _entity_catalogue(hass, entity_areas, entity_floors),
+            "entities": _entity_catalogue(hass, entity_areas, entity_floors, entity_labels),
+            "labels": labels,
             "types": sorted({entry.domain for entry in entity_registry.async_get(hass).entities.values()}),
         })
 
