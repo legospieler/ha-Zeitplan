@@ -18,6 +18,7 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("['label','_labelFilter']", self.source)
         self.assertIn("entity_labels", integration)
         self.assertIn('"labels": [item for item in labels', integration)
+        self.assertIn("label=this._labelFilter||'*'", self.source)
 
     def test_group_control_can_filter_and_add_entities_by_label(self):
         self.assertIn('id="group-label"', self.source)
