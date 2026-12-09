@@ -1000,8 +1000,6 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
     const previous=preferredService||serviceSelect.value;
     serviceSelect.innerHTML=actions.map(action=>'<option value="'+esc(action.service)+'">'+esc(action.label)+'</option>').join('');
     const selected=actions.find(action=>action.service===previous)||actions[0];
-    const actionArea=row.querySelector('.action-choice');
-    const valueArea=row.querySelector('.value-area');
     if(!selected){
       actionArea.innerHTML='';
       valueArea.innerHTML='<div class="muted-note">'+this.t('editor.entity_not_controllable')+'</div>';
