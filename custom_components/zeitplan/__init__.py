@@ -135,7 +135,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     domain_data = hass.data[DOMAIN]
 
-    card_url = "/zeitplan/zeitplan-card-0.5.6.js"
+    card_url = "/zeitplan/zeitplan-card-0.5.9.js"
     if not domain_data.get("frontend_registered"):
         www_path = Path(__file__).parent / "www"
         card_path = www_path / "zeitplan-card.js"
