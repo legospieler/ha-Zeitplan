@@ -22,6 +22,17 @@ class FrontendContractTests(unittest.TestCase):
         ))
         self.assertTrue(expected.issubset(registered), expected - registered)
 
+    def test_custom_card_metadata_has_no_instance_translation_calls_at_module_scope(self):
+        metadata = self.source.split("window.customCards=window.customCards||[];", 1)[1]
+        self.assertNotIn("this.t(", metadata)
+        self.assertIn("type:'zeitplan-groups-card',name:'Zeitplan – Verwaltung – Gruppen'", metadata)
+
+    def test_frontend_resource_url_matches_manifest_version(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        manifest = (JS.parents[1] / "manifest.json").read_text(encoding="utf-8")
+        version = re.search(r'"version":\s*"([^"]+)"', manifest).group(1)
+        self.assertIn(f'card_url = "/zeitplan/zeitplan-card-{version}.js"', integration)
+
     def test_advanced_attendance_has_optional_device_tracker_allowlist(self):
         self.assertIn("openAttendanceDevices()", self.source)
         self.assertIn("attendance_device_trackers:next.attendance_device_trackers??null", self.source)
