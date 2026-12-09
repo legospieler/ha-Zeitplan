@@ -1206,7 +1206,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
     }
     data["websocket_handlers"] = command_handlers
-    data["websocket_active"] = True
+    data["websocket_active"] = False
     if not domain_data.get("websocket_dispatchers_registered"):
         _register_websocket_dispatchers(hass, command_handlers)
         domain_data["websocket_dispatchers_registered"] = True
@@ -1221,6 +1221,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     engine.reschedule()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    data["websocket_active"] = True
     return True
 
 
