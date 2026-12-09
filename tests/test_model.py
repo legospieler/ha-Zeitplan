@@ -50,6 +50,13 @@ class ScheduleModelTests(unittest.TestCase):
         with self.assertRaises(model.ScheduleError):
             model.validate_schedule(s)
 
+    def test_label_target_rejects_custom_service_data(self):
+        s = self.base()
+        s["targets"] = [{"label_id": "lights", "service": "homeassistant.turn_on", "service_data": {"brightness_pct": 50}}]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+
 
     def test_allows_sequential_actions_on_same_entity(self):
         s = self.base(); s["targets"].append({"entity_id":"cover.kueche", "service":"cover.close_cover", "service_data":{}})
