@@ -121,6 +121,32 @@ class FrontendContractTests(unittest.TestCase):
         self.assertNotIn('_zone_list(hass)', denied)
         self.assertNotIn('engine.safety_status', denied)
 
+    def test_save_cannot_bypass_toggle_permission(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        save = integration.split("async def ws_save", 1)[1].split(
+            "async def ws_delete", 1
+        )[0]
+        self.assertIn('state_changed = (', save)
+        self.assertIn('not profile_can(profile, "toggle")', save)
+        self.assertIn('Aktivierungsstatus nicht ändern', save)
+
+    def test_scoped_list_filters_groups_areas_floors_zones_and_people(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        listing = integration.split("async def ws_list", 1)[1].split(
+            "async def ws_history_settings", 1
+        )[0]
+        self.assertIn('"entity_groups": {', listing)
+        self.assertIn('"zones": _zone_list(hass, allowed_set)', listing)
+        self.assertIn('_location_entities(hass, visible_trackers, allowed_set)', listing)
+        self.assertIn('"areas": [', listing)
+        self.assertIn('"floors": [', listing)
+
+    def test_upcoming_range_is_bounded_in_websocket_and_engine(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        scheduler = (JS.parents[1] / "scheduler.py").read_text(encoding="utf-8")
+        self.assertIn('vol.Range(min=1, max=400)', integration)
+        self.assertIn('not 1 <= days <= 400', scheduler)
+
     def test_generic_homeassistant_services_are_allowlisted_server_side(self):
         model = (JS.parents[1] / "model.py").read_text(encoding="utf-8")
         self.assertIn('ALLOWED_HOMEASSISTANT_SERVICES = {"homeassistant.turn_on", "homeassistant.turn_off"}', model)
