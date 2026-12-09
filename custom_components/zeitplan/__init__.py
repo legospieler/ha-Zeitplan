@@ -54,7 +54,11 @@ def _register_frontend_module(hass: HomeAssistant, domain_data: dict[str, Any]) 
 
     # Clean up resource URLs used by earlier stable and beta builds before registering this version.
     for legacy_url in LEGACY_CARD_RESOURCE_URLS:
-        remove_extra_js_url(hass, legacy_url)
+        try:
+            remove_extra_js_url(hass, legacy_url)
+        except KeyError:
+            # The legacy URL is not present in every Home Assistant runtime.
+            pass
     add_extra_js_url(hass, CARD_RESOURCE_URL)
     domain_data["frontend_module_registered"] = True
 
