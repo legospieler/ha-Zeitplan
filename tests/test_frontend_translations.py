@@ -14,6 +14,17 @@ class FrontendTranslationResourceTests(unittest.TestCase):
         english = json.loads((TRANSLATIONS / "en.json").read_text(encoding="utf-8"))
         self.assertEqual(set(german), set(english))
 
+    def test_hijri_month_names_remain_unchanged(self):
+        card = (ROOT / "custom_components" / "zeitplan" / "www" / "zeitplan-card.js").read_text(encoding="utf-8")
+        hijri_months = (
+            "Muharram", "Safar", "Rabi al-awwal", "Rabi al-thani",
+            "Dschumada al-ula", "Dschumada al-akhira", "Radschab",
+            "Schaʿban", "Ramadan", "Schawwal", "Dhu l-qaʿda", "Dhu l-hiddscha",
+        )
+        for month in hijri_months:
+            with self.subTest(month=month):
+                self.assertIn(f'"{month}"', card)
+
     def test_translation_values_are_non_empty_strings(self):
         for language in ("de", "en"):
             with self.subTest(language=language):
