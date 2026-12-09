@@ -241,6 +241,8 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
         service_data = target.get("service_data", {})
         if not isinstance(service_data, dict) or not _json_safe(service_data):
             raise ScheduleError("Ungültige Aktionsdaten (nur JSON-kompatible Werte erlaubt)")
+        if label_id is not None and service_data:
+            raise ScheduleError("Label-Zielaktionen unterstützen keine individuellen Aktionsdaten")
         forbidden = {"entity_id", "device_id", "area_id", "floor_id", "target"}
         if forbidden.intersection(service_data):
             raise ScheduleError("Zielauswahl darf nur über die ausgewählte Entität erfolgen")
