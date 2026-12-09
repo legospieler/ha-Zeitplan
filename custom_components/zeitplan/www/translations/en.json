@@ -569,5 +569,20 @@
   "filter.label": "Label",
   "filter.all_labels": "All labels",
   "filter.no_label": "No label",
-  "access.label": "Label"
+  "access.label": "Label",
+  "target.kind": "Target type",
+  "target.kind_entity": "Individual entity",
+  "target.kind_label": "All entities with label",
+  "target.label_help": "All currently assigned entities are switched when the schedule runs. New assignments are included automatically. Turn on and turn off only; maximum 500 entities.",
+  "target.no_label_members": "No active entities are currently assigned to this label.",
+  "target.label_action_help": "Choose a separate action for each detected entity type. Newly added types default to no action.",
+  "target.no_action": "No action",
+  "target.custom_service": "Custom service…",
+  "target.action_for_domain": "Action for {domain}",
+  "target.service_name": "Service (domain.service)",
+  "target.service_data": "Service parameters as a JSON object",
+  "target.label_actions": "Type-specific label actions",
+  "validation.custom_service_required": "Enter a service for type {domain}.",
+  "validation.service_data_json": "The service parameters for {domain} are not valid JSON.",
+  "validation.service_data_object": "The service parameters for {domain} must be a JSON object."
 }

@@ -31,6 +31,124 @@ class ScheduleModelTests(unittest.TestCase):
         schedule = model.validate_schedule(self.base())
         self.assertEqual(schedule["targets"][0]["service_data"]["position"], 33)
 
+    def test_homeassistant_turn_on_and_turn_off_are_allowed_for_entity_targets(self):
+        for service in ("homeassistant.turn_on", "homeassistant.turn_off"):
+            schedule = self.base()
+            schedule["targets"] = [{"entity_id": "light.kitchen", "service": service}]
+            self.assertEqual(model.validate_schedule(schedule)["targets"][0]["service"], service)
+
+    def test_global_homeassistant_services_are_rejected_for_entity_targets(self):
+        for service in (
+            "homeassistant.reload_core_config",
+            "homeassistant.restart",
+            "homeassistant.toggle",
+        ):
+            schedule = self.base()
+            schedule["targets"] = [{"entity_id": "light.kitchen", "service": service}]
+            with self.subTest(service=service), self.assertRaises(model.ScheduleError):
+                model.validate_schedule(schedule)
+
+    def test_valid_label_target(self):
+        s = self.base()
+        s["targets"] = [{"label_id": "lights", "service": "homeassistant.turn_on", "service_data": {}}]
+        target = model.validate_schedule(s)["targets"][0]
+        self.assertEqual(target["label_id"], "lights")
+        self.assertNotIn("entity_id", target)
+
+    def test_label_action_resolves_command_for_each_entity_domain(self):
+        target = {
+            "label_id": "mixed",
+            "service": "homeassistant.turn_on",
+            "label_actions": {
+                "light": {"service": "light.turn_on", "service_data": {"brightness_pct": 45}},
+                "switch": {"action": "none"},
+            },
+        }
+        light = model.resolve_label_target_action(target, "light.kitchen")
+        self.assertEqual(light["service"], "light.turn_on")
+        self.assertEqual(light["service_data"], {"brightness_pct": 45})
+        switch = model.resolve_label_target_action(target, "switch.socket")
+        self.assertTrue(switch["_no_action"])
+        self.assertEqual(switch["label_id"], "mixed")
+
+    def test_label_action_for_new_domain_defaults_to_no_action(self):
+        target = {
+            "label_id": "mixed",
+            "label_actions": {"light": {"service": "light.turn_on", "service_data": {}}},
+        }
+        resolved = model.resolve_label_target_action(target, "cover.blind")
+        self.assertTrue(resolved["_no_action"])
+        self.assertEqual(resolved["entity_id"], "cover.blind")
+
+    def test_legacy_label_action_keeps_generic_service(self):
+        target = {"label_id": "lights", "service": "homeassistant.turn_off", "service_data": {}}
+        resolved = model.resolve_label_target_action(target, "light.kitchen")
+        self.assertEqual(resolved["service"], "homeassistant.turn_off")
+        self.assertEqual(resolved["entity_id"], "light.kitchen")
+
+    def test_label_target_accepts_domain_specific_actions(self):
+        s = self.base()
+        s["targets"] = [{
+            "label_id": "mixed",
+            "label_actions": {
+                "light": {"service": "light.turn_on", "service_data": {"brightness_pct": 45}},
+                "cover": {"service": "cover.set_cover_position", "service_data": {"position": 60}},
+                "switch": {"action": "none"},
+            },
+        }]
+        target = model.validate_schedule(s)["targets"][0]
+        self.assertEqual(target["label_actions"]["light"]["service_data"], {"brightness_pct": 45})
+        self.assertEqual(target["label_actions"]["cover"]["service"], "cover.set_cover_position")
+        self.assertEqual(target["label_actions"]["switch"], {"action": "none"})
+        self.assertEqual(target["service"], "homeassistant.turn_on")
+
+    def test_label_target_rejects_cross_domain_service(self):
+        s = self.base()
+        s["targets"] = [{
+            "label_id": "lights",
+            "label_actions": {"light": {"service": "cover.open_cover", "service_data": {}}},
+        }]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_label_target_rejects_unsafe_custom_service_data(self):
+        s = self.base()
+        s["targets"] = [{
+            "label_id": "lights",
+            "label_actions": {"light": {"service": "light.turn_on", "service_data": {"entity_id": "light.other"}}},
+        }]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_label_target_rejects_invalid_action_types(self):
+        s = self.base()
+        s["targets"] = [{
+            "label_id": "lights",
+            "label_actions": {"light": {"service": "homeassistant.restart", "service_data": {}}},
+        }]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_label_target_only_allows_generic_on_off(self):
+        s = self.base()
+        s["targets"] = [{"label_id": "lights", "service": "light.turn_on", "service_data": {}}]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_label_target_rejects_entity_id_mixture(self):
+        s = self.base()
+        s["targets"] = [{"label_id": "lights", "entity_id": "light.kitchen", "service": "homeassistant.turn_on", "service_data": {}}]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_label_target_rejects_custom_service_data(self):
+        s = self.base()
+        s["targets"] = [{"label_id": "lights", "service": "homeassistant.turn_on", "service_data": {"brightness_pct": 50}}]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+
+
     def test_allows_sequential_actions_on_same_entity(self):
         s = self.base(); s["targets"].append({"entity_id":"cover.kueche", "service":"cover.close_cover", "service_data":{}})
         schedule = model.validate_schedule(s)

@@ -88,6 +88,15 @@ class SchedulerTests(unittest.TestCase):
         result.update(kwargs)
         return result
 
+    def test_occurrences_reject_unbounded_or_invalid_day_ranges(self):
+        start = dt.now()
+        for days in (0, -1, 401, 10**9, True):
+            with self.subTest(days=days), self.assertRaises(ValueError):
+                self.engine.occurrences(start, days)
+
+    def test_occurrences_accept_maximum_bounded_day_range(self):
+        self.assertEqual(self.engine.occurrences(dt.now(), 400), [])
+
     def test_weekly_occurrence(self):
         s = self.schedule()
         self.assertEqual(self.engine.due_for_day(s, date(2026, 12, 7)).hour, 7)

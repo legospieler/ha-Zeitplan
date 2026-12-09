@@ -129,14 +129,43 @@ class AccessControlTests(unittest.TestCase):
         self.assertTrue(profile["admin"])
         self.assertTrue(entity_is_allowed("light.kitchen", profile, {}, {}, {}))
 
-    def test_condition_entity_ids_include_calendar_and_tracker_but_not_person(self):
+    def test_condition_entity_ids_include_person_and_all_zone_entities(self):
         condition = {"operator": "and", "children": [
             {"type": "binary", "entity_id": "input_boolean.guest"},
             {"type": "calendar", "calendar_entity_id": "calendar.work"},
-            {"type": "zone", "entity_id": "person.alex"},
-            {"type": "zone", "entity_id": "device_tracker.phone"}]}
-        self.assertEqual(condition_entity_ids(condition),
-                         {"input_boolean.guest", "calendar.work", "device_tracker.phone"})
+            {"type": "zone", "entity_id": "person.alex",
+             "zone_entity_ids": ["zone.home", "zone.work"]},
+            {"type": "zone", "entity_id": "device_tracker.phone",
+             "zone_entity_id": "zone.gym"}]}
+        self.assertEqual(condition_entity_ids(condition), {
+            "input_boolean.guest", "calendar.work", "person.alex",
+            "device_tracker.phone", "zone.home", "zone.work", "zone.gym"
+        })
+
+    def test_person_and_zone_scope_requires_explicit_role_entity_types(self):
+        role = {**self.role, "types": ["light", "person"]}
+        data = self.normalize({"roles": [role], "users": {"u1": {"roles": ["r1"]}}})
+        profile = profile_for(Connection(), data)
+        self.assertTrue(entity_is_allowed("person.alex", profile, {}, {}, {}))
+        self.assertFalse(entity_is_allowed("zone.home", profile, {}, {}, {}))
+        role["types"] = ["light", "zone"]
+        data = self.normalize({"roles": [role], "users": {"u1": {"roles": ["r1"]}}})
+        profile = profile_for(Connection(), data)
+        self.assertTrue(entity_is_allowed("zone.home", profile, {}, {}, {}))
+        self.assertFalse(entity_is_allowed("person.alex", profile, {}, {}, {}))
+
+    def test_schedule_scope_includes_person_and_zone_condition_references(self):
+        role = {**self.role, "types": ["light", "person", "zone"]}
+        data = self.normalize({"roles": [role], "users": {"u1": {"roles": ["r1"]}}})
+        profile = profile_for(Connection(), data)
+        schedule = {"targets": [{"entity_id": "light.kitchen"}],
+                    "condition": {"type": "zone", "entity_id": "person.alex",
+                                  "zone_entity_id": "zone.home"}}
+        self.assertTrue(schedule_is_allowed(schedule, profile, self.groups, self.areas, self.floors))
+        role["types"] = ["light", "person"]
+        data = self.normalize({"roles": [role], "users": {"u1": {"roles": ["r1"]}}})
+        profile = profile_for(Connection(), data)
+        self.assertFalse(schedule_is_allowed(schedule, profile, self.groups, self.areas, self.floors))
 
     def test_schedule_requires_all_target_and_condition_entities(self):
         data = self.normalize({"roles": [self.role], "users": {"u1": {"roles": ["r1"]}}})

@@ -38,6 +38,51 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn('if cache.get("value") is None:', integration)
         self.assertIn('cache["value"] = None', integration)
 
+    def test_schedule_editor_supports_label_targets(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('class="target-kind"', self.source)
+        self.assertIn('class="label-pick"', self.source)
+        self.assertIn("row.dataset.labelId", self.source)
+        self.assertIn("label_actions", self.source)
+        self.assertIn("return {label_id,service:'homeassistant.turn_on',service_data:{},label_actions,value_label:this.t('target.label_actions')}", self.source)
+        self.assertIn('target.get("label_id")', integration)
+        self.assertIn("homeassistant.turn_on", integration)
+        self.assertIn("homeassistant.turn_off", integration)
+        self.assertIn("matching_ids", integration)
+        self.assertIn("EVENT_LABEL_REGISTRY_UPDATED", integration)
+
+    def test_label_actions_are_selected_per_entity_domain_with_none_and_custom_service(self):
+        self.assertIn("renderLabelActions(row)", self.source)
+        self.assertIn("target.no_action", self.source)
+        self.assertIn("target.custom_service", self.source)
+        self.assertIn("label_actions[domain]", self.source)
+        self.assertIn("entity_labels", self.source)
+        model = (JS.parents[1] / "model.py").read_text(encoding="utf-8")
+        self.assertIn('clean_target["label_actions"] = clean_label_actions', model)
+        self.assertIn('action.get("action") == "none"', model)
+
+    def test_label_actions_respect_full_access_when_role_restrictions_are_disabled(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('if data["roles_enabled"] and not is_admin(connection):', integration)
+        self.assertIn("access_profile?.unrestricted", self.source)
+
+    def test_label_action_history_records_each_entity_and_outcome(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("entity_id=None, label_id=None", integration)
+        self.assertIn('entry["entity_id"] = entity_id', integration)
+        self.assertIn('entry["label_id"] = label_id', integration)
+        self.assertIn('entity_ids.add(entity_id)', integration)
+        for status in ('"executed"', '"skipped"', '"error"'):
+            self.assertIn(status, integration)
+        self.assertIn('label_id=target.get("label_id")', integration)
+
+    def test_label_targets_are_admin_only(self):
+        access = (JS.parents[1] / "access_control.py").read_text(encoding="utf-8")
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('target.get("label_id")', access)
+        self.assertIn("not is_admin(connection)", integration)
+        self.assertIn("höchstens 500 aktive Entitäten", integration)
+
     def test_all_seven_lovelace_cards_are_registered(self):
         expected = {
             "zeitplan-roles-card", "zeitplan-groups-card", "zeitplan-season-card",
@@ -66,9 +111,62 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn('"entity_ids": sorted(entity_ids)', integration)
         self.assertIn('log(existing, "deleted", "Zeitplan gelöscht"', integration)
         self.assertIn('vol.Required("type"): "zeitplan/history_settings"', integration)
-        self.assertIn("ws_season_day_delete, ws_history_settings):", integration)
+        self.assertIn("ws_season_day_delete, ws_history_settings,", integration)
         self.assertIn("history-retention", self.source)
         self.assertIn("Aufbewahrungsdauer", self.source)
+
+    def test_websocket_read_handlers_enforce_view_permission_and_minimize_denied_data(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        upcoming = integration.split("async def ws_upcoming", 1)[1].split(
+            "async def ws_entity_global_toggle", 1
+        )[0]
+        self.assertIn('if profile is None or not profile_can(profile, "view"):', upcoming)
+        self.assertIn('"not_authorized"', upcoming)
+
+        listing = integration.split("async def ws_list", 1)[1].split(
+            "async def ws_history_settings", 1
+        )[0]
+        denied = listing.split('if profile is None or not profile_can(profile, "view"):', 1)[1].split(
+            "labels, entity_labels", 1
+        )[0]
+        for field in ('"zones": []', '"season_days": []', '"season_settings": {}',
+                      '"season_preview": []', '"engine_safety": {}', '"areas": []',
+                      '"floors": []', '"labels": []'):
+            self.assertIn(field, denied)
+        self.assertNotIn('data["season_days"]', denied)
+        self.assertNotIn('_zone_list(hass)', denied)
+        self.assertNotIn('engine.safety_status', denied)
+
+    def test_save_cannot_bypass_toggle_permission(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        save = integration.split("async def ws_save", 1)[1].split(
+            "async def ws_delete", 1
+        )[0]
+        self.assertIn('state_changed = (', save)
+        self.assertIn('not profile_can(profile, "toggle")', save)
+        self.assertIn('Aktivierungsstatus nicht ändern', save)
+
+    def test_scoped_list_filters_groups_areas_floors_zones_and_people(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        listing = integration.split("async def ws_list", 1)[1].split(
+            "async def ws_history_settings", 1
+        )[0]
+        self.assertIn('"entity_groups": {', listing)
+        self.assertIn('"zones": _zone_list(hass, allowed_set)', listing)
+        self.assertIn('_location_entities(hass, visible_trackers, allowed_set)', listing)
+        self.assertIn('"areas": [', listing)
+        self.assertIn('"floors": [', listing)
+
+    def test_upcoming_range_is_bounded_in_websocket_and_engine(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        scheduler = (JS.parents[1] / "scheduler.py").read_text(encoding="utf-8")
+        self.assertIn('vol.Range(min=1, max=400)', integration)
+        self.assertIn('not 1 <= days <= 400', scheduler)
+
+    def test_generic_homeassistant_services_are_allowlisted_server_side(self):
+        model = (JS.parents[1] / "model.py").read_text(encoding="utf-8")
+        self.assertIn('ALLOWED_HOMEASSISTANT_SERVICES = {"homeassistant.turn_on", "homeassistant.turn_off"}', model)
+        self.assertIn('service not in ALLOWED_HOMEASSISTANT_SERVICES', model)
 
     def test_schedule_accordion_open_state_is_preserved_across_refreshes(self):
         self.assertIn("captureDisclosureState()", self.source)

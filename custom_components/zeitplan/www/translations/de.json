@@ -569,5 +569,20 @@
   "filter.label": "Label",
   "filter.all_labels": "Alle Labels",
   "filter.no_label": "Ohne Label",
-  "access.label": "Label"
+  "access.label": "Label",
+  "target.kind": "Zieltyp",
+  "target.kind_entity": "Einzelne Entität",
+  "target.kind_label": "Alle Entitäten mit Label",
+  "target.label_help": "Alle aktuell zugeordneten Entitäten werden beim Ausführen geschaltet. Neue Zuordnungen werden automatisch berücksichtigt. Nur Einschalten und Ausschalten; maximal 500 Entitäten.",
+  "target.no_label_members": "Diesem Label sind aktuell keine aktiven Entitäten zugeordnet.",
+  "target.label_action_help": "Lege für jeden erkannten Entitätstyp eine eigene Aktion fest. Neu hinzukommende Typen bleiben standardmäßig ohne Aktion.",
+  "target.no_action": "Keine Aktion",
+  "target.custom_service": "Eigener Dienst …",
+  "target.action_for_domain": "Aktion für {domain}",
+  "target.service_name": "Dienst (Domain.Dienst)",
+  "target.service_data": "Dienstparameter als JSON-Objekt",
+  "target.label_actions": "Typabhängige Label-Aktionen",
+  "validation.custom_service_required": "Bitte einen Dienst für den Typ {domain} angeben.",
+  "validation.service_data_json": "Die Dienstparameter für {domain} enthalten kein gültiges JSON.",
+  "validation.service_data_object": "Die Dienstparameter für {domain} müssen ein JSON-Objekt sein."
 }

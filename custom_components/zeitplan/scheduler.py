@@ -174,6 +174,8 @@ class ScheduleEngine:
 
     def occurrences(self, start: datetime, days: int) -> list[tuple[datetime, dict[str, Any]]]:
         """Build upcoming occurrences without mutating schedule state."""
+        if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= 400:
+            raise ValueError("days must be between 1 and 400")
         result: list[tuple[datetime, dict[str, Any]]] = []
         first_day = start.date()
         for schedule in self._schedules():
