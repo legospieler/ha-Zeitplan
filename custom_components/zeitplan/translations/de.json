@@ -1,0 +1,16 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ha-Zeitplan einrichten",
+        "description": "Füge die lokale Zeitplan-Integration hinzu. Zeitpläne werden über die Zeitplan-Karte verwaltet."
+      }
+    },
+    "abort": {
+      "already_configured": {
+        "title": "Bereits eingerichtet",
+        "description": "ha-Zeitplan ist bereits eingerichtet."
+      }
+    }
+  }
+}
