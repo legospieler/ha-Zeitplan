@@ -95,7 +95,7 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn('"entity_ids": sorted(entity_ids)', integration)
         self.assertIn('log(existing, "deleted", "Zeitplan gelöscht"', integration)
         self.assertIn('vol.Required("type"): "zeitplan/history_settings"', integration)
-        self.assertIn("ws_season_day_delete, ws_history_settings):", integration)
+        self.assertIn("ws_season_day_delete, ws_history_settings,", integration)
         self.assertIn("history-retention", self.source)
         self.assertIn("Aufbewahrungsdauer", self.source)
 
