@@ -223,26 +223,38 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
     for target in targets:
         if not isinstance(target, dict):
             raise ScheduleError("Ungültige Zielaktion")
-        entity_id, service = target.get("entity_id"), target.get("service")
-        if not isinstance(entity_id, str) or "." not in entity_id or not isinstance(service, str) or "." not in service:
-            raise ScheduleError("Jede Zielaktion benötigt eine Entität und einen Dienst im Format domain.service")
-        domain = service.split(".", 1)[0]
-        entity_domain = entity_id.split(".", 1)[0]
-        if domain not in (entity_domain, "homeassistant"):
-            raise ScheduleError(f"Der Dienst {service} passt nicht zur Entität {entity_id}")
+        entity_id, label_id, service = target.get("entity_id"), target.get("label_id"), target.get("service")
+        if not isinstance(service, str) or "." not in service:
+            raise ScheduleError("Jede Zielaktion benötigt einen gültigen Dienst")
+        if label_id is not None:
+            if entity_id is not None or not isinstance(label_id, str) or not label_id or len(label_id) > 64:
+                raise ScheduleError("Eine Label-Zielaktion benötigt ausschließlich eine gültige Label-ID")
+            if service not in ("homeassistant.turn_on", "homeassistant.turn_off"):
+                raise ScheduleError("Label-Ziele unterstützen nur Einschalten und Ausschalten")
+        else:
+            if not isinstance(entity_id, str) or "." not in entity_id:
+                raise ScheduleError("Jede Zielaktion benötigt eine Entität oder ein Label")
+            domain = service.split(".", 1)[0]
+            entity_domain = entity_id.split(".", 1)[0]
+            if domain not in (entity_domain, "homeassistant"):
+                raise ScheduleError(f"Der Dienst {service} passt nicht zur Entität {entity_id}")
         service_data = target.get("service_data", {})
         if not isinstance(service_data, dict) or not _json_safe(service_data):
             raise ScheduleError("Ungültige Aktionsdaten (nur JSON-kompatible Werte erlaubt)")
         forbidden = {"entity_id", "device_id", "area_id", "floor_id", "target"}
         if forbidden.intersection(service_data):
             raise ScheduleError("Zielauswahl darf nur über die ausgewählte Entität erfolgen")
-        clean_targets.append({
-            "entity_id": entity_id,
+        clean_target = {
             "service": service,
             "service_data": dict(service_data),
             "value_label": str(target.get("value_label", service))[:100],
             "continue_on_error": bool(target.get("continue_on_error", True)),
-        })
+        }
+        if label_id is not None:
+            clean_target["label_id"] = label_id
+        else:
+            clean_target["entity_id"] = entity_id
+        clean_targets.append(clean_target)
 
     time_type = s.get("time_type", "fixed")
     if time_type not in ALLOWED_TIME_TYPES:
