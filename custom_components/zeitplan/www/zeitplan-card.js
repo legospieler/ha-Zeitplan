@@ -123,7 +123,7 @@ class ZeitplanCard extends HTMLElement {
       }
       return key;
     }
-    return message.replace(/\\{([a-zA-Z0-9_]+)\\}/g, (placeholder, name) =>
+    return message.replace(/\{([a-zA-Z0-9_]+)\}/g, (placeholder, name) =>
       Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : placeholder
     );
   }
