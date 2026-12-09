@@ -31,6 +31,10 @@ Dieser PR legt das Begriffsverzeichnis, die Dateistruktur und erste Übersetzung
 4. Backend-Fehler für neue Antworten strukturiert mit stabilen Fehlercodes und Parametern bereitstellen. Bereits gespeicherte Protokolleinträge bleiben unverändert.
 5. Tests ergänzen, die Schlüsselgleichheit, Fallbacks, Locale-Verhalten und unveränderte technische Kennungen prüfen.
 
+## Islamische Kalenderbezeichnungen
+
+Die Benutzeroberfläche rund um den islamischen Kalender wird über Übersetzungsschlüssel lokalisiert. Die Namen der Hijri-Monate sowie die Bezeichnungen islamischer Termine und Feiertage bleiben dagegen in jeder Sprache unverändert. Sie werden als Kalender-/Fachdaten übernommen und nicht übersetzt.
+
 ## Freigabeprozess
 
 Deutsche Begriffe werden nur nach ausdrücklicher Freigabe geändert. Englische Übersetzungen in diesem Grundlagenstand sind Vorschläge und können vor einer späteren Veröffentlichung fachlich überarbeitet werden.
