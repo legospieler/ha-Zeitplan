@@ -403,6 +403,28 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
     return s
 
 
+def resolve_label_target_action(target: dict[str, Any], entity_id: str) -> dict[str, Any]:
+    """Resolve the action for one expanded label member; missing types default to no action."""
+    label_id = target.get("label_id")
+    label_actions = target.get("label_actions")
+    if not isinstance(label_actions, dict):
+        return {**target, "entity_id": entity_id}
+    action = label_actions.get(entity_id.split(".", 1)[0])
+    if not isinstance(action, dict) or action.get("action") == "none":
+        return {
+            "entity_id": entity_id,
+            "label_id": label_id,
+            "_no_action": True,
+            "continue_on_error": target.get("continue_on_error", True),
+        }
+    return {
+        **target,
+        **action,
+        "entity_id": entity_id,
+        "label_id": label_id,
+    }
+
+
 def _known_state(state_obj) -> bool:
     return state_obj is not None and state_obj.state not in ("unknown", "unavailable", "none", "")
 
