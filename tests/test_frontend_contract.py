@@ -50,6 +50,21 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("matching_ids", integration)
         self.assertIn("EVENT_LABEL_REGISTRY_UPDATED", integration)
 
+    def test_label_actions_are_selected_per_entity_domain_with_none_and_custom_service(self):
+        self.assertIn("renderLabelActions(row)", self.source)
+        self.assertIn("target.no_action", self.source)
+        self.assertIn("target.custom_service", self.source)
+        self.assertIn("label_actions[domain]", self.source)
+        self.assertIn("entity_labels", self.source)
+        model = (JS.parents[1] / "model.py").read_text(encoding="utf-8")
+        self.assertIn('clean_target["label_actions"] = clean_label_actions', model)
+        self.assertIn('action.get("action") == "none"', model)
+
+    def test_label_actions_respect_full_access_when_role_restrictions_are_disabled(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('if data["roles_enabled"] and not is_admin(connection):', integration)
+        self.assertIn("access_profile?.unrestricted", self.source)
+
     def test_label_action_history_records_each_entity_and_outcome(self):
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
         self.assertIn("entity_id=None, label_id=None", integration)
