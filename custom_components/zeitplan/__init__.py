@@ -1038,7 +1038,7 @@ def _validate_condition_entities(hass: HomeAssistant, node: dict[str, Any] | Non
         return
     if kind == "vacation":
         if hass.states.get("switch.zeitplan_urlaub") is None:
-            raise ScheduleError("Der zentrale Urlaubs-Schalter switch.zeitplan_urlaub ist nicht verfügbar")
+            raise ScheduleError("Der zentrale Schalter für den Urlaubsmodus switch.zeitplan_urlaub ist nicht verfügbar")
         return
     entity_id = node["entity_id"]
     state = hass.states.get(entity_id)
