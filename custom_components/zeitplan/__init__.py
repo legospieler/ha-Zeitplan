@@ -26,6 +26,7 @@ from .season_days import (DEFAULT_GERMAN_SEASON_DAYS, DEFAULT_ISLAMIC_SEASON_DAY
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[str] = ["switch"]
+FRONTEND_CARD_URL = "/zeitplan/zeitplan-card-0.5.9.js"
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
@@ -135,7 +136,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     domain_data = hass.data[DOMAIN]
 
-    card_url = "/zeitplan/zeitplan-card-0.5.9.js"
+    card_url = FRONTEND_CARD_URL
     if not domain_data.get("frontend_registered"):
         www_path = Path(__file__).parent / "www"
         card_path = www_path / "zeitplan-card.js"
@@ -1088,6 +1089,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if key not in ("frontend_registered", "frontend_module_registered")
     ]
     if not active_entries and domain_data.get("frontend_module_registered"):
-        remove_extra_js_url(hass, "/zeitplan/zeitplan-card-0.5.6.js")
+        remove_extra_js_url(hass, FRONTEND_CARD_URL)
         domain_data["frontend_module_registered"] = False
     return True
