@@ -10,6 +10,8 @@ class ScheduleError(ValueError):
 
 
 ALLOWED_TIME_TYPES = {"fixed", "sunrise", "sunset"}
+# Only entity-scoped generic services are permitted in schedule targets.
+ALLOWED_HOMEASSISTANT_SERVICES = {"homeassistant.turn_on", "homeassistant.turn_off"}
 MAX_CONDITION_DEPTH = 8
 MAX_CONDITION_CHILDREN = 20
 
@@ -236,6 +238,10 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
                 raise ScheduleError("Jede Zielaktion benötigt eine Entität oder ein Label")
             domain = service.split(".", 1)[0]
             entity_domain = entity_id.split(".", 1)[0]
+            if domain == "homeassistant" and service not in ALLOWED_HOMEASSISTANT_SERVICES:
+                raise ScheduleError(
+                    f"Der allgemeine Home-Assistant-Dienst {service} ist nicht freigegeben"
+                )
             if domain not in (entity_domain, "homeassistant"):
                 raise ScheduleError(f"Der Dienst {service} passt nicht zur Entität {entity_id}")
         service_data = target.get("service_data", {})
