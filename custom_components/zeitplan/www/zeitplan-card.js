@@ -1054,7 +1054,7 @@ class ZeitplanAccessCard extends HTMLElement {
   t(key,params={}) {
     const message=this._translations?.[key]??this._fallbackTranslations?.[key];
     if(typeof message!=="string"){if(!CARD_MISSING_TRANSLATION_KEYS.has(key)){CARD_MISSING_TRANSLATION_KEYS.add(key);console.warn("[ha-Zeitplan] Missing translation key:",key);}return key;}
-    return message.replace(/\\{([a-zA-Z0-9_]+)\\}/g,(placeholder,name)=>Object.prototype.hasOwnProperty.call(params,name)?String(params[name]):placeholder);
+    return message.replace(/\{([a-zA-Z0-9_]+)\}/g,(placeholder,name)=>Object.prototype.hasOwnProperty.call(params,name)?String(params[name]):placeholder);
   }
   set hass(hass) {
     this._hass=hass;
