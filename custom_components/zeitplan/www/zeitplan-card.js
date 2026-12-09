@@ -555,7 +555,7 @@ class ZeitplanCard extends HTMLElement {
     const monthOptions=Array.from({length:12},(_,i)=>`<option value="${i+1}">${new Date(2024,i,1).toLocaleDateString("de-DE",{month:"long"})}</option>`).join("");
     const hijriMonths=["Muharram","Safar","Rabi al-awwal","Rabi al-thani","Dschumada al-ula","Dschumada al-akhira","Radschab","Schaʿban","Ramadan","Schawwal","Dhu l-qaʿda","Dhu l-hiddscha"];
     const list=days.map(item=>`<div class="season-day-row"><span><b>${esc(item.name)}</b><small>${esc(item.calendar||"christian")} · ${esc(item.kind.replaceAll("_"," "))}</small></span><span>${item.protected?'<small>Geschützt</small>':`<button type="button" data-season-edit="${esc(item.id)}">Bearbeiten</button><button type="button" data-season-delete="${esc(item.id)}">Löschen</button>`}</span></div>`).join("");
-    d.innerHTML=`<div class="editor-title"><div><h3>Saisonale Tage</h3><p class="muted-note">Zentrale saisonale Tage für alle Zeitpläne.</p></div><button id="season-close" type="button">✕</button></div><div class="season-day-list">${list}</div><hr><h4 id="season-form-title">Neuen saisonalen Tag anlegen</h4><div class="grid"><div><label>Name</label><input id="sd-name" maxlength="80" placeholder="z. B. Betriebsferienbeginn"></div><div><label>Kalender</label><select id="sd-calendar"><option value="custom">Eigener saisonaler Tag</option><option value="christian">Christlicher Kalender</option><option value="islamic">Islamischer Kalender</option><option value="german">Deutsche Feiertage</option></select></div><div><label>Berechnungsart</label><select id="sd-kind"><option value="easter_offset">Bezug auf Ostersonntag</option><option value="advent_offset">Bezug auf 1. Advent</option><option value="fixed">Festes Datum (jährlich)</option><option value="weekday_nth">Wochentag im Monat</option><option value="weekday_before">Wochentag vor einem Datum</option><option value="hijri_date">Islamisches Datum</option></select></div></div><div id="sd-fields"></div><div class="actions"><button id="sd-save" type="button">Saisonalen Tag speichern</button><button id="sd-reset" type="button" class="secondary-action">Neuen saisonalen Tag anlegen</button></div>`;
+    d.innerHTML=`<div class="editor-title"><div><h3>Saisonale Tage</h3><p class="muted-note">Zentrale saisonale Tage für alle Zeitpläne.</p></div><button id="season-close" type="button">✕</button></div><div class="season-day-list">${list}</div><hr><h4 id="season-form-title">Neuen saisonalen Tag anlegen</h4><div class="grid"><div><label>Name</label><input id="sd-name" maxlength="80" placeholder="z. B. Betriebsferienbeginn"></div><div><label>Kalender</label><select id="sd-calendar"><option value="custom">Eigener saisonaler Tag</option><option value="christian">Christlicher Kalender</option><option value="islamic">Islamischer Kalender</option><option value="german">Deutsche Feiertage</option></select></div><div><label>Berechnungsart</label><select id="sd-kind"><option value="easter_offset">Bezug auf Ostersonntag</option><option value="advent_offset">Bezug auf 1. Advent</option><option value="fixed"'+this.t('editor.fixed_date_annual')+'</option><option value="weekday_nth">Wochentag im Monat</option><option value="weekday_before">Wochentag vor einem Datum</option><option value="hijri_date">Islamisches Datum</option></select></div></div><div id="sd-fields"></div><div class="actions"><button id="sd-save" type="button">Saisonalen Tag speichern</button><button id="sd-reset" type="button" class="secondary-action">Neuen saisonalen Tag anlegen</button></div>`;
     let current=null;
     const fields=d.querySelector("#sd-fields");
     const renderFields=()=>{
@@ -591,7 +591,7 @@ class ZeitplanCard extends HTMLElement {
     const days=this.data?.season_days||[];
     const settings=this.data?.season_settings||{christian_enabled:true,islamic_enabled:false,german_enabled:false};
     const options=days.filter(item=>item.calendar==='custom'||(item.calendar==='christian'&&settings.christian_enabled)||(item.calendar==='islamic'&&settings.islamic_enabled)||(item.calendar==='german'&&settings.german_enabled)||item.id===selected);
-    return '<option value="fixed" '+(selected==='fixed'?'selected':'')+'>Festes Datum (jährlich)</option>'+options.map(item=>{const enabled=item.calendar==='custom'||(item.calendar==='christian'&&settings.christian_enabled)||(item.calendar==='islamic'&&settings.islamic_enabled)||(item.calendar==='german'&&settings.german_enabled);return '<option value="'+esc(item.id)+'" '+(selected===item.id?'selected':'')+'>'+esc(item.name)+(!enabled?' · Kalender deaktiviert':'')+'</option>';}).join('');
+    return '<option value="fixed" '+(selected==='fixed'?'selected':'')+''+this.t('editor.fixed_date_annual')+'</option>'+options.map(item=>{const enabled=item.calendar==='custom'||(item.calendar==='christian'&&settings.christian_enabled)||(item.calendar==='islamic'&&settings.islamic_enabled)||(item.calendar==='german'&&settings.german_enabled);return '<option value="'+esc(item.id)+'" '+(selected===item.id?'selected':'')+'>'+esc(item.name)+(!enabled?' · '+this.t('editor.calendar_disabled'):'')+'</option>';}).join('');
   }
   weekdayLabels() { return ['mon','tue','wed','thu','fri','sat','sun'].map(day => this.t('weekday.'+day)); }
   openEditor(existing) {
@@ -647,7 +647,7 @@ class ZeitplanCard extends HTMLElement {
       d.querySelector('#seasonStartDate').hidden=!startFixed;
       d.querySelector('#seasonEndDate').hidden=!endFixed;
       const previewById=new Map((this.data?.season_preview||[]).map(item=>[item.id,item.date]));
-      const formatPreview=(anchor)=>{const value=previewById.get(anchor);if(!value)return '';const [year,month,day]=value.split('-');return 'Nächster Termin: '+day+'.'+month+'.'+year;};
+      const formatPreview=(anchor)=>{const value=previewById.get(anchor);if(!value)return '';const [year,month,day]=value.split('-');return this.t('editor.next_occurrence',{date:day+'.'+month+'.'+year});};
       for(const [side,anchor,fixed] of [['Start',d.querySelector('#seasonStartAnchor').value,startFixed],['End',d.querySelector('#seasonEndAnchor').value,endFixed]]){
         const preview=d.querySelector('#season'+side+'Preview');
         const dateText=fixed?'':formatPreview(anchor);
@@ -699,9 +699,9 @@ class ZeitplanCard extends HTMLElement {
     const renderAdvancedPresenceRows=()=>{
       const entities=this.presenceAdvancedEntities();
       const zones=this.data?.zones||[];
-      const entityOptions='<option value="">Entität auswählen</option>'+entities.map(item=>'<option value="'+esc(item.entity_id)+'">'+esc(item.name||item.entity_id)+' ('+esc(item.entity_id)+')</option>').join('');
+      const entityOptions='<option value="">'+this.t('editor.select_entity')+'</option>'+entities.map(item=>'<option value="'+esc(item.entity_id)+'">'+esc(item.name||item.entity_id)+' ('+esc(item.entity_id)+')</option>').join('');
       const zoneOptions=zones.map(item=>'<option value="'+esc(item.entity_id)+'">'+esc(item.name||item.entity_id)+'</option>').join('');
-      advancedRows.innerHTML=advancedPresenceRows.map((item,index)=>'<div class="target-edit presence-advanced-row" data-index="'+index+'"><label>Person oder Gerät</label><select class="presence-advanced-entity">'+entityOptions+'</select><label>Zonen (Mehrfachauswahl)</label><select class="presence-advanced-zone" multiple size="'+Math.min(5,Math.max(3,zones.length))+'">'+zoneOptions+'</select><small class="muted-note">Mehrere Zonen mit Strg (Windows) bzw. Cmd (Mac) auswählen. Auf dem Smartphone mehrere Einträge antippen.</small><label>Standortbedingung</label><select class="presence-advanced-match"><option value="inside">Muss in mindestens einer Zone sein</option><option value="outside">Darf in keiner ausgewählten Zone sein</option></select><button type="button" class="remove danger">'+this.t('common.remove')+'</button></div>').join('');
+      advancedRows.innerHTML=advancedPresenceRows.map((item,index)=>'<div class="target-edit presence-advanced-row" data-index="'+index+'"><label>'+this.t('editor.person_or_device')+'</label><select class="presence-advanced-entity">'+entityOptions+'</select><label>'+this.t('editor.zones_multi_select')+'</label><select class="presence-advanced-zone" multiple size="'+Math.min(5,Math.max(3,zones.length))+'">'+zoneOptions+'</select><small class="muted-note">'+this.t('editor.zone_multi_select_help')+'</small><label>'+this.t('editor.location_condition')+'</label><select class="presence-advanced-match"><option value="inside">'+this.t('editor.must_be_in_zone')+'</option><option value="outside">'+this.t('editor.must_be_outside_zones')+'</option></select><button type="button" class="remove danger">'+this.t('common.remove')+'</button></div>').join('');
       advancedRows.querySelectorAll('.presence-advanced-row').forEach(row=>{
         const index=Number(row.dataset.index),item=advancedPresenceRows[index];
         row.querySelector('.presence-advanced-entity').value=item.entity_id||'';
@@ -755,26 +755,26 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
         if(field){const control=row.querySelector('.value');let value=control?.value;if(field.type==='number')value=Number(value);if(['number','select','text'].includes(field.type)){service_data[field.key]=value;value_label=field.label+': '+value;}}
         return {entity_id,service,service_data,value_label};
       }).filter(x=>x&&x.entity_id);
-      if(!targets.length) throw new Error('Bitte wähle mindestens eine Zielentität und Aktion aus.');
+      if(!targets.length) throw new Error(this.t('validation.target_required'));
       const presenceMode=d.querySelector('#presenceEnabled').checked?d.querySelector('#presenceMode').value:'none';
       const conditionWithoutPresence=this.removeConditionTypes(baseCondition,['home','away','zone']);
       let condition=presenceMode==='none'?conditionWithoutPresence:baseCondition;
       if(['any_home','all_home','none_home'].includes(presenceMode)){
         const entityIds=[...selectedPresenceIds];
-        if(!entityIds.length) throw new Error('Bitte mindestens eine Person auswählen.');
+        if(!entityIds.length) throw new Error(this.t('validation.person_required'));
         const type=presenceMode==='none_home'?'away':'home',leaves=entityIds.map(entity_id=>({type,entity_id}));
         const presenceNode=leaves.length===1?leaves[0]:{operator:presenceMode==='any_home'?'or':'and',children:leaves};
         condition=conditionWithoutPresence?{operator:'and',children:[conditionWithoutPresence,presenceNode]}:presenceNode;
       } else if(presenceMode==='advanced'){
-        if(!advancedPresenceRows.length) throw new Error('Bitte mindestens eine erweiterte Anwesenheitsbedingung hinzufügen.');
+        if(!advancedPresenceRows.length) throw new Error(this.t('validation.advanced_presence_required'));
         const seenAny=new Set(),seenInside=new Set();
         const leaves=advancedPresenceRows.map(item=>{
-          if(!item.entity_id) throw new Error('Bitte in jeder erweiterten Bedingungszeile eine Person oder ein Gerät auswählen.');
+          if(!item.entity_id) throw new Error(this.t('validation.person_device_required'));
           const zoneIds=Array.isArray(item.zone_entity_ids)?item.zone_entity_ids:(item.zone_entity_id?[item.zone_entity_id]:[]);
-          if(!zoneIds.length) throw new Error('Bitte in jeder erweiterten Bedingungszeile mindestens eine Zone auswählen.');
+          if(!zoneIds.length) throw new Error(this.t('validation.zone_required'));
           const invert=!!item.invert;
-          if(!invert&&seenAny.has(item.entity_id)) throw new Error('Bei „Muss in der Zone sein“ darf eine Person oder ein Gerät nur einmal vorkommen. Mehrfachverwendung ist nur bei „Darf nicht in der Zone sein“ erlaubt.');
-          if(invert&&seenInside.has(item.entity_id)) throw new Error('Diese Person oder dieses Gerät ist bereits mit „Muss in der Zone sein“ eingetragen und darf nicht zusätzlich verwendet werden.');
+          if(!invert&&seenAny.has(item.entity_id)) throw new Error(this.t('validation.duplicate_inside_zone'));
+          if(invert&&seenInside.has(item.entity_id)) throw new Error(this.t('validation.duplicate_person_device'));
           seenAny.add(item.entity_id);
           if(!invert) seenInside.add(item.entity_id);
           return {type:'zone',entity_id:item.entity_id,zone_entity_ids:zoneIds,invert};
@@ -783,11 +783,11 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
         condition=conditionWithoutPresence?{operator:'and',children:[conditionWithoutPresence,presenceNode]}:presenceNode;
       }
       const calendarEntityId=d.querySelector('#calendarEnabled').checked?(d.querySelector('#calendarEntity').value||''):'';
-      if(d.querySelector('#calendarEnabled').checked&&!calendarEntityId) throw new Error('Bitte einen Kalender auswählen.');
+      if(d.querySelector('#calendarEnabled').checked&&!calendarEntityId) throw new Error(this.t('validation.calendar_required'));
       if(calendarEntityId) {
         const match=d.querySelector('#calendarMatch').value;
         const title=d.querySelector('#calendarTitle').value.trim();
-        if(match==='title'&&!title) throw new Error('Bitte gib einen Suchtext für den Kalendertermin ein.');
+        if(match==='title'&&!title) throw new Error(this.t('validation.calendar_search_required'));
         const calendarCondition={type:'calendar',calendar_entity_id:calendarEntityId,calendar_match:match,calendar_title:title,invert:d.querySelector('#calendarInvert').checked};
         condition=condition?{operator:'and',children:[condition,calendarCondition]}:calendarCondition;
       }
@@ -798,15 +798,15 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
       }
       if(d.querySelector('#binaryEnabled').checked) {
         const entity_id=d.querySelector('#binaryEntity').value||'';
-        if(!entity_id) throw new Error('Bitte eine Bedingungsentität für die Binärbedingung auswählen.');
+        if(!entity_id) throw new Error(this.t('validation.binary_entity_required'));
         const binaryCondition={type:'binary',entity_id,state:'on',invert:d.querySelector('#binaryWhen').value==='off'};
         condition=condition?{operator:'and',children:[condition,binaryCondition]}:binaryCondition;
       }
       const repeat=d.querySelector('[name="repeat"]:checked')?.value||'weekly';
       const weekdays=repeat==='once'?[]:[...d.querySelectorAll('[data-day]:checked')].map(x=>Number(x.dataset.day));
-      if(repeat==='weekly'&&!weekdays.length) throw new Error('Bitte wähle mindestens einen Wochentag aus.');
+      if(repeat==='weekly'&&!weekdays.length) throw new Error(this.t('validation.weekday_required'));
       const startDate=repeat==='once'?d.querySelector('#onceDate').value:d.querySelector('#start').value;
-      if(!startDate) throw new Error('Bitte wähle ein Ausführungsdatum.');
+      if(!startDate) throw new Error(this.t('validation.execution_date_required'));
       let season=null;
       if(d.querySelector('#seasonEnabled').checked) {
         const startAnchor=d.querySelector('#seasonStartAnchor').value;
@@ -815,7 +815,7 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
           const day=Number(d.querySelector('#'+prefix+'Day').value);
           const month=Number(d.querySelector('#'+prefix+'Month').value);
           const maxDay=new Date(Date.UTC(2000,month,0)).getUTCDate();
-          if(!Number.isInteger(day)||!Number.isInteger(month)||month<1||month>12||day<1||day>maxDay) throw new Error('Bitte gib für '+label+' ein gültiges Datum als Tag und Monat ein.');
+          if(!Number.isInteger(day)||!Number.isInteger(month)||month<1||month>12||day<1||day>maxDay) throw new Error(this.t('validation.season_date_invalid',{label}));
           return String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
         };
         const startDateValue=startAnchor==='fixed'?readSeasonDate('seasonStart','den Beginn'):'',
@@ -824,7 +824,7 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
       }
       const item={...s,name:d.querySelector('#name').value.trim()||this.stateName(targets[0].entity_id),targets,time_type:d.querySelector('#type').value,time:d.querySelector('#time').value,offset:Number(d.querySelector('#offset').value||0),repeat_type:repeat==='once'?'once':'weekly',interval_weeks:repeat==='once'?1:Number(d.querySelector('#intervalWeeks').value||1),weekdays,start_date:startDate,end_date:repeat==='once'?null:(d.querySelector('#end').value||null),condition,season};
       await this.ws({type:'zeitplan/save',schedule:item});d.close();await this.refresh();
-    }catch(e){alert('Speichern fehlgeschlagen: '+e.message);}};
+    }catch(e){alert(this.t('error.save_failed',{error:e.message}));}};
     if(!d.open)d.showModal();
   }
   targetEditor(t) {
