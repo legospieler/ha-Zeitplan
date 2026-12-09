@@ -38,6 +38,11 @@ security = load_module(
     PACKAGE_PATH / "security.py",
 )
 
+# Do not leave the lightweight package stub in sys.modules: the real Home
+# Assistant integration tests must import custom_components.zeitplan.__init__.
+sys.modules.pop("custom_components.zeitplan", None)
+sys.modules.pop("custom_components", None)
+
 
 @dataclass
 class FakeContext:
