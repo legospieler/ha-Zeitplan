@@ -1576,4 +1576,4 @@ window.customCards.push({type:'zeitplan-history-card',name:'Zeitplan – Übersi
 window.customCards.push({type:'zeitplan-season-card',name:'Zeitplan – Verwaltung – Saisonale Tage',description:'Verwaltung: konfiguriert Kalenderquellen und pflegt saisonale sowie eigene Kalendertage.'});
 
 window.customCards.push({type:'zeitplan-roles-card',name:'Zeitplan – Verwaltung – Rollen und Benutzer',description:'Verwaltung: ordnet Benutzerrollen zu und verwaltet die dazugehörigen Berechtigungen.'});
-window.customCards.push({type:'zeitplan-groups-card',name:'Zeitplan – Verwaltung – '+this.t('picker.group')+'n',description:'Verwaltung: erstellt '+this.t('picker.group')+'n und ordnet Home-Assistant-Entitäten zu.'});
+window.customCards.push({type:'zeitplan-groups-card',name:'Zeitplan – Verwaltung – Gruppen',description:'Verwaltung: erstellt Gruppen und ordnet Home-Assistant-Entitäten zu.'});
