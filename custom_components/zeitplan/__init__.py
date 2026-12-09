@@ -546,26 +546,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         by_target: dict[tuple[str, str], tuple[dict[str, Any], dict[str, Any]]] = {}
         conflicts = []
         for at, schedule in events:
+            _labels, effective_entity_labels = _get_cached_label_data(hass, data["label_cache"])
             for target in schedule["targets"]:
-                entity_id = target.get("entity_id")
-                if not entity_id:
-                    continue
-                if data["entity_locks"].get(entity_id, False) or schedule.get("entity_enabled", {}).get(entity_id, True) is False:
-                    continue
-                key = (at, entity_id)
-                previous = by_target.get(key)
-                if previous is None:
-                    by_target[key] = (schedule, target)
-                    continue
-                previous_schedule, previous_target = previous
-                if previous_schedule["id"] == schedule["id"]:
-                    continue
-                if (previous_target["service"], previous_target.get("service_data", {})) != (target["service"], target.get("service_data", {})):
-                    conflicts.append({
-                        "at": at, "entity_id": entity_id,
-                        "first": previous_schedule["name"], "second": schedule["name"],
-                        "first_id": previous_schedule["id"], "second_id": schedule["id"],
-                    })
+                if target.get("label_id"):
+                    target_ids = [
+                        entity_id for entity_id, assigned in effective_entity_labels.items()
+                        if target["label_id"] in assigned and hass.states.get(entity_id) is not None
+                    ]
+                else:
+                    target_ids = [target["entity_id"]]
+                for entity_id in target_ids:
+                    if data["entity_locks"].get(entity_id, False) or schedule.get("entity_enabled", {}).get(entity_id, True) is False:
+                        continue
+                    key = (at, entity_id)
+                    previous = by_target.get(key)
+                    if previous is None:
+                        by_target[key] = (schedule, target)
+                        continue
+                    previous_schedule, previous_target = previous
+                    if previous_schedule["id"] == schedule["id"]:
+                        continue
+                    if (previous_target["service"], previous_target.get("service_data", {})) != (target["service"], target.get("service_data", {})):
+                        conflicts.append({
+                            "at": at, "entity_id": entity_id,
+                            "first": previous_schedule["name"], "second": schedule["name"],
+                            "first_id": previous_schedule["id"], "second_id": schedule["id"],
+                        })
         return conflicts
 
 
