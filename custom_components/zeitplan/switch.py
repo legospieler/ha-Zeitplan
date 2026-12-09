@@ -20,7 +20,7 @@ async def async_setup_entry(
 class ZeitplanVacationSwitch(RestoreEntity, SwitchEntity):
     """One persistent vacation flag shared by every schedule."""
 
-    _attr_name = "Zeitplan Urlaub"
+    _attr_name = "Urlaubsmodus"
     _attr_unique_id = "zeitplan_urlaub"
     _attr_icon = "mdi:beach"
     _attr_is_on = False
