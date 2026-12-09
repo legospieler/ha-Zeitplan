@@ -31,6 +31,23 @@ class ScheduleModelTests(unittest.TestCase):
         schedule = model.validate_schedule(self.base())
         self.assertEqual(schedule["targets"][0]["service_data"]["position"], 33)
 
+    def test_homeassistant_turn_on_and_turn_off_are_allowed_for_entity_targets(self):
+        for service in ("homeassistant.turn_on", "homeassistant.turn_off"):
+            schedule = self.base()
+            schedule["targets"] = [{"entity_id": "light.kitchen", "service": service}]
+            self.assertEqual(model.validate_schedule(schedule)["targets"][0]["service"], service)
+
+    def test_global_homeassistant_services_are_rejected_for_entity_targets(self):
+        for service in (
+            "homeassistant.reload_core_config",
+            "homeassistant.restart",
+            "homeassistant.toggle",
+        ):
+            schedule = self.base()
+            schedule["targets"] = [{"entity_id": "light.kitchen", "service": service}]
+            with self.subTest(service=service), self.assertRaises(model.ScheduleError):
+                model.validate_schedule(schedule)
+
     def test_valid_label_target(self):
         s = self.base()
         s["targets"] = [{"label_id": "lights", "service": "homeassistant.turn_on", "service_data": {}}]
