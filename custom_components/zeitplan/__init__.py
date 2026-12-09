@@ -698,16 +698,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     @websocket_api.async_response
     async def ws_list(hass, connection, msg):
         profile, areas, entity_areas, floors, entity_floors = access_context(connection)
-        if profile is None or not profile_can(profile, 'view'):
+        if profile is None or not profile_can(profile, "view"):
+            # Return only an empty response shape. Do not expose configuration,
+            # entity metadata, calendars, zones, or runtime state without view rights.
             connection.send_result(msg["id"], {
                 "access_configured": False, "schedules": [], "history": [],
                 "upcoming": [], "calendar_events": [], "conflicts": [],
                 "predefined_entities": [], "all_entities": [],
                 "all_entities_allowed": False, "location_entities": [],
-                "areas": areas, "floors": floors, "labels": [], "entity_areas": {}, "entity_floors": {}, "entity_labels": {},
-                "access_profile": None, "zones": _zone_list(hass),
-                "season_days": data["season_days"], "season_settings": data["season_settings"],
-                "season_preview": season_preview(), "engine_safety": engine.safety_status,
+                "areas": [], "floors": [], "labels": [], "entity_areas": {},
+                "entity_floors": {}, "entity_labels": {}, "access_profile": None,
+                "zones": [], "season_days": [], "season_settings": {},
+                "season_preview": [], "engine_safety": {},
             })
             return
 
@@ -1119,6 +1121,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     @websocket_api.async_response
     async def ws_upcoming(hass, connection, msg):
         profile, _areas, entity_areas, _floors, entity_floors = access_context(connection)
+        if profile is None or not profile_can(profile, "view"):
+            connection.send_error(msg["id"], "not_authorized", "Du darfst Zeitpläne nicht anzeigen")
+            return
         visible = [
             event for event in upcoming(msg["days"])
             if any(schedule["id"] == event["schedule_id"] and schedule_is_allowed(
