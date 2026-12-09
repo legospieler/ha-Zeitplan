@@ -1037,8 +1037,29 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
 
 class ZeitplanAccessCard extends HTMLElement {
   setConfig(config) { this.config=config||{}; }
+  getLocale() {
+    const requested=this._hass?.locale?.language||this._hass?.language||(typeof navigator!=="undefined"?navigator.language:"en")||"en";
+    const language=String(requested).trim().replace("_","-").split("-")[0].toLowerCase();
+    return CARD_SUPPORTED_LOCALES.has(language)?language:"en";
+  }
+  async loadTranslations(locale=this.getLocale()) {
+    const requestId=(this._translationRequestId||0)+1;this._translationRequestId=requestId;
+    const fallbackPromise=loadCardTranslations("en").catch(error=>{console.warn("[ha-Zeitplan] English translations could not be loaded:",error);return {};});
+    const localePromise=locale==="en"?fallbackPromise:loadCardTranslations(locale).catch(error=>{console.warn("[ha-Zeitplan] "+locale+" translations could not be loaded; using English fallback:",error);return {};});
+    const [fallback,localized]=await Promise.all([fallbackPromise,localePromise]);
+    if(requestId!==this._translationRequestId||locale!==this._translationLocale)return;
+    this._fallbackTranslations=fallback;this._translations=localized;this._translationsReady=true;
+    if(this._hass&&this._loaded)this.refresh();
+  }
+  t(key,params={}) {
+    const message=this._translations?.[key]??this._fallbackTranslations?.[key];
+    if(typeof message!=="string"){if(!CARD_MISSING_TRANSLATION_KEYS.has(key)){CARD_MISSING_TRANSLATION_KEYS.add(key);console.warn("[ha-Zeitplan] Missing translation key:",key);}return key;}
+    return message.replace(/\\{([a-zA-Z0-9_]+)\\}/g,(placeholder,name)=>Object.prototype.hasOwnProperty.call(params,name)?String(params[name]):placeholder);
+  }
   set hass(hass) {
     this._hass=hass;
+    const locale=this.getLocale();
+    if(locale!==this._translationLocale){this._translationLocale=locale;this._translationsReady=false;this.loadTranslations(locale);}
     if(!this._loaded){this._loaded=true;this.refresh();}
   }
   connectedCallback(){if(!this._accessRefreshTimer)this._accessRefreshTimer=setInterval(()=>{if(this._loaded&&this._hass)this.refresh();},60000);}
