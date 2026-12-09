@@ -397,7 +397,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for index, target in enumerate(expanded_targets, start=1):
             latest = next((item for item in data["schedules"] if item.get("id") == schedule.get("id")), None)
             if latest is None or latest is not schedule or not latest.get("enabled", True):
-                log(schedule, "skipped", "Zeitplan wurde während der Ausführung geändert oder deaktiviert; Rest abgebrochen", due)
+                for remaining in expanded_targets[index - 1:]:
+                    remaining_id = remaining.get("entity_id")
+                    log(
+                        schedule, "skipped",
+                        f"{remaining_id}: Zeitplan während der Ausführung geändert oder deaktiviert",
+                        due, entity_id=remaining_id, label_id=remaining.get("label_id"),
+                    )
                 break
             entity_id = target["entity_id"]
             if data["entity_locks"].get(entity_id, False):
@@ -428,7 +434,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 log(schedule, "error", f"Aktion {index}: {entity_id}: {type(err).__name__}: {err}", due, entity_id=entity_id, label_id=target.get("label_id"))
                 await persist()
                 if not target.get("continue_on_error", True):
-                    log(schedule, "skipped", "Weitere Aktionen wegen continue_on_error=false abgebrochen", due)
+                    for remaining in expanded_targets[index:]:
+                        remaining_id = remaining.get("entity_id")
+                        log(
+                            schedule, "skipped",
+                            f"{remaining_id}: wegen vorherigem Fehler und continue_on_error=false nicht ausgeführt",
+                            due, entity_id=remaining_id, label_id=remaining.get("label_id"),
+                        )
                     break
 
         if ran == 0:
