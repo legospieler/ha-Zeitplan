@@ -28,8 +28,11 @@ class FrontendTranslationResourceTests(unittest.TestCase):
     def test_all_card_translation_references_exist(self):
         import re
         card = (ROOT / "custom_components" / "zeitplan" / "www" / "zeitplan-card.js").read_text(encoding="utf-8")
-        referenced = set(re.findall(r"this[.]t[(]['\\"]([^'\\"]+)", card))
-        referenced = {key for _, key in referenced if not key.endswith(".")}
+        referenced = set()
+        for marker, quote in (("this.t('", "'"), ('this.t("', '"')):
+            for fragment in card.split(marker)[1:]:
+                referenced.add(fragment.split(quote, 1)[0])
+        referenced = {key for key in referenced if not key.endswith(".")}
         for language in ("de", "en"):
             messages = json.loads((TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8"))
             self.assertFalse(referenced - set(messages), f"Missing {language} keys: {sorted(referenced - set(messages))}")
