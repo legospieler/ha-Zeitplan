@@ -340,5 +340,21 @@
   "access.count_floors": "{count} floors",
   "access.count_areas": "{count} areas",
   "access.count_types": "{count} types",
-  "access.group_delete_failed": "Could not delete group: {error}"
+  "access.group_delete_failed": "Could not delete group: {error}",
+  "access.permission.view": "View",
+  "access.permission.create": "Create",
+  "access.permission.toggle": "Toggle",
+  "access.none_groups": "No groups",
+  "access.none_floors": "No floors",
+  "access.none_areas": "No areas",
+  "access.none_types": "No types",
+  "access.no_description": "No description",
+  "access.no_entity_grants": "No entity grants",
+  "access.create_role": "Create role",
+  "access.permission.view_schedules": "View schedules",
+  "access.permission.create_schedules": "Create schedules",
+  "access.permission.edit_schedules": "Edit schedules",
+  "access.permission.delete_schedules": "Delete schedules",
+  "access.permission.toggle_schedules": "Enable/disable schedules",
+  "access.search_placeholder": "Name or entity ID"
 }
