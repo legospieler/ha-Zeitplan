@@ -321,5 +321,17 @@
   "access.confirm_reset_trackers": "Really remove the custom device list? All device trackers will be offered again.",
   "access.reset_failed": "Could not reset setting: {error}",
   "access.confirm_delete_role": "Really delete role “{name}”? It will be removed from all users.",
-  "access.role_delete_failed": "Could not delete role: {error}"
+  "access.role_delete_failed": "Could not delete role: {error}",
+  "access.no_entries": "No entries available",
+  "access.select_all": "Select all",
+  "access.groups": "Groups",
+  "access.entity_types": "Entity types",
+  "access.remove_from_group": "Remove from group",
+  "access.no_entities_assigned": "No entities assigned yet.",
+  "access.add_filtered_count": "Add all {count} filtered",
+  "access.entity_count": "{count} entities",
+  "access.available_count": "{count} available",
+  "access.selected_count": "{count} selected",
+  "access.assigned_users": "{count} users",
+  "access.role_feature_save_failed": "Could not change role functionality: {error}"
 }
