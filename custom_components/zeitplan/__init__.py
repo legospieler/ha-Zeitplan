@@ -20,7 +20,7 @@ from homeassistant.components.http import StaticPathConfig
 from .const import DOMAIN, STORAGE_KEY, STORAGE_VERSION
 from .history import normalize_history_retention_days, prune_history_entries
 from .access_control import (empty_access_control, normalize_access_control, profile_for, profile_can, entity_is_allowed, schedule_is_allowed, condition_entity_ids, is_admin)
-from .model import ScheduleError, async_condition_matches, async_condition_report, condition_matches, season_matches, validate_schedule
+from .model import ScheduleError, async_condition_matches, async_condition_report, condition_matches, resolve_label_target_action, season_matches, validate_schedule
 from .scheduler import ScheduleEngine
 from .season_days import (DEFAULT_GERMAN_SEASON_DAYS, DEFAULT_ISLAMIC_SEASON_DAYS, normalize_season_days, normalize_season_settings, season_day_date, validate_season_day)
 
@@ -470,27 +470,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 if len(matching_ids) > 500:
                     log(schedule, "error", f"Label {label_id}: {len(matching_ids)} Entitäten überschreiten das Sicherheitslimit von 500", due, label_id=label_id)
                     continue
-                label_actions = configured_target.get("label_actions")
                 for entity_id in matching_ids:
-                    if isinstance(label_actions, dict):
-                        action = label_actions.get(entity_id.split(".", 1)[0], {"action": "none"})
-                        if action.get("action") == "none":
-                            expanded_targets.append({
-                                "entity_id": entity_id,
-                                "label_id": label_id,
-                                "_no_action": True,
-                                "continue_on_error": configured_target.get("continue_on_error", True),
-                            })
-                        else:
-                            expanded_targets.append({
-                                **configured_target,
-                                **action,
-                                "entity_id": entity_id,
-                                "label_id": label_id,
-                            })
-                    else:
-                        # Backward compatibility for existing label schedules.
-                        expanded_targets.append({**configured_target, "entity_id": entity_id})
+                    # Legacy label schedules retain their original generic on/off action.
+                    expanded_targets.append(
+                        resolve_label_target_action(configured_target, entity_id)
+                    )
             else:
                 expanded_targets.append(configured_target)
 
