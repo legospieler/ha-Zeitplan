@@ -11,6 +11,20 @@ class FrontendContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.source = JS.read_text(encoding="utf-8")
 
+    def test_schedule_filters_include_home_assistant_labels(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('this._labelFilter = \'*\'', self.source)
+        self.assertIn("['label','_labelFilter']", self.source)
+        self.assertIn("this._labelFilter||'*'", self.source)
+        self.assertIn("entity_labels", integration)
+        self.assertIn('"labels": [item for item in labels', integration)
+
+    def test_group_control_can_filter_and_add_entities_by_label(self):
+        self.assertIn('id="group-label"', self.source)
+        self.assertIn("'group-label'", self.source)
+        self.assertIn("(item.labels||[]).includes(label)", self.source)
+        self.assertIn("this.t('access.add_all_filtered')", self.source)
+
     def test_all_seven_lovelace_cards_are_registered(self):
         expected = {
             "zeitplan-roles-card", "zeitplan-groups-card", "zeitplan-season-card",
