@@ -28,6 +28,12 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[str] = ["switch"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
+CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.5.9-beta.3.js"
+LEGACY_CARD_RESOURCE_URLS = (
+    "/zeitplan/zeitplan-card-0.5.6.js",
+    "/zeitplan/zeitplan-card-0.5.9.js",
+)
+
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     hass.data.setdefault(DOMAIN, {})
@@ -270,7 +276,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     domain_data = hass.data[DOMAIN]
 
-    card_url = "/zeitplan/zeitplan-card-0.5.9.js"
+    card_url = CARD_RESOURCE_URL
     if not domain_data.get("frontend_registered"):
         www_path = Path(__file__).parent / "www"
         card_path = www_path / "zeitplan-card.js"
@@ -289,6 +295,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ])
         domain_data["frontend_registered"] = True
     if not domain_data.get("frontend_module_registered"):
+        # Clean up resource URLs used by earlier stable and beta builds before registering this version.
+        for legacy_url in LEGACY_CARD_RESOURCE_URLS:
+            remove_extra_js_url(hass, legacy_url)
         add_extra_js_url(hass, card_url)
         domain_data["frontend_module_registered"] = True
 
@@ -1386,6 +1395,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if key not in ("frontend_registered", "frontend_module_registered")
     ]
     if not active_entries and domain_data.get("frontend_module_registered"):
-        remove_extra_js_url(hass, "/zeitplan/zeitplan-card-0.5.9.js")
+        remove_extra_js_url(hass, CARD_RESOURCE_URL)
         domain_data["frontend_module_registered"] = False
     return True
