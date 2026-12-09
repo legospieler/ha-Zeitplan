@@ -1,0 +1,16 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up ha-Zeitplan",
+        "description": "Add the local scheduling integration. Schedules are managed in the Zeitplan card."
+      }
+    },
+    "abort": {
+      "already_configured": {
+        "title": "Already configured",
+        "description": "ha-Zeitplan is already configured."
+      }
+    }
+  }
+}
