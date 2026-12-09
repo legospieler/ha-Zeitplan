@@ -330,12 +330,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass, prune_history_periodically, timedelta(hours=1)
     )
 
-    def log(schedule: dict[str, Any], status: str, message: str, when=None, user=None, event_type=None) -> None:
+    def log(schedule: dict[str, Any], status: str, message: str, when=None, user=None, event_type=None, entity_id=None, label_id=None) -> None:
         from homeassistant.util import dt as dt_util
         actor = user or {}
         entity_ids = {target.get("entity_id") for target in schedule.get("targets", []) if isinstance(target.get("entity_id"), str)}
         entity_ids.update(condition_entity_ids(schedule.get("condition")))
-        data["history"].append({
+        if isinstance(entity_id, str):
+            entity_ids.add(entity_id)
+        entry = {
             "at": (when or dt_util.now()).isoformat(),
             "schedule_id": schedule.get("id"),
             "name": schedule.get("name", "Zeitplan"),
@@ -345,7 +347,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "user_id": actor.get("id"),
             "user_name": actor.get("name"),
             "entity_ids": sorted(entity_ids),
-        })
+        }
+        if isinstance(entity_id, str):
+            entry["entity_id"] = entity_id
+        if isinstance(label_id, str):
+            entry["label_id"] = label_id
+        data["history"].append(entry)
         data["history"] = prune_history_entries(data["history"], data["history_retention_days"])
 
     async def execute(schedule: dict[str, Any], due) -> None:
@@ -377,10 +384,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     if label_id in assigned_labels and hass.states.get(entity_id) is not None
                 )
                 if not matching_ids:
-                    log(schedule, "skipped", f"Label {label_id}: keine aktiven Entitäten zugeordnet", due)
+                    log(schedule, "skipped", f"Label {label_id}: keine aktiven Entitäten zugeordnet", due, label_id=label_id)
                     continue
                 if len(matching_ids) > 500:
-                    log(schedule, "error", f"Label {label_id}: {len(matching_ids)} Entitäten überschreiten das Sicherheitslimit von 500", due)
+                    log(schedule, "error", f"Label {label_id}: {len(matching_ids)} Entitäten überschreiten das Sicherheitslimit von 500", due, label_id=label_id)
                     continue
                 expanded_targets.extend({**configured_target, "entity_id": entity_id} for entity_id in matching_ids)
             else:
@@ -394,15 +401,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 break
             entity_id = target["entity_id"]
             if data["entity_locks"].get(entity_id, False):
-                log(schedule, "skipped", f"Aktion {index}: {entity_id}: globale Entitätssperre aktiv", due)
+                log(schedule, "skipped", f"Aktion {index}: {entity_id}: globale Entitätssperre aktiv", due, entity_id=entity_id, label_id=target.get("label_id"))
                 await persist()
                 continue
             if schedule.get("entity_enabled", {}).get(entity_id, True) is False:
-                log(schedule, "skipped", f"Aktion {index}: {entity_id}: Ziel in diesem Zeitplan deaktiviert", due)
+                log(schedule, "skipped", f"Aktion {index}: {entity_id}: Ziel in diesem Zeitplan deaktiviert", due, entity_id=entity_id, label_id=target.get("label_id"))
                 await persist()
                 continue
             if hass.states.get(entity_id) is None:
-                log(schedule, "error", f"Aktion {index}: {entity_id}: Entität nicht vorhanden oder nicht geladen", due)
+                log(schedule, "error", f"Aktion {index}: {entity_id}: Entität nicht vorhanden oder nicht geladen", due, entity_id=entity_id, label_id=target.get("label_id"))
                 await persist()
                 continue
 
@@ -414,11 +421,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     raise RuntimeError(f"Dienst {domain}.{service} ist nicht mehr registriert")
                 await hass.services.async_call(domain, service, service_data, blocking=True)
                 ran += 1
-                log(schedule, "executed", f"Aktion {index}: {entity_id}: {domain}.{service} ({target.get('value_label', '')})", due)
+                log(schedule, "executed", f"Aktion {index}: {entity_id}: {domain}.{service} ({target.get('value_label', '')})", due, entity_id=entity_id, label_id=target.get("label_id"))
                 await persist()
             except Exception as err:
                 _LOGGER.exception("Zeitplan-Aktion fehlgeschlagen: %s / %s", schedule.get("name"), entity_id)
-                log(schedule, "error", f"Aktion {index}: {entity_id}: {type(err).__name__}: {err}", due)
+                log(schedule, "error", f"Aktion {index}: {entity_id}: {type(err).__name__}: {err}", due, entity_id=entity_id, label_id=target.get("label_id"))
                 await persist()
                 if not target.get("continue_on_error", True):
                     log(schedule, "skipped", "Weitere Aktionen wegen continue_on_error=false abgebrochen", due)
