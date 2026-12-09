@@ -87,6 +87,11 @@ class LifecycleTests(unittest.TestCase):
         self.interval_unsubscribed_count = lambda: interval_unsubscribed[0]
         self.frontend_added = []
         self.frontend_removed = []
+
+        def remove_frontend_url(_hass, url):
+            self.frontend_removed.append(url)
+            raise KeyError(url)
+
         self.namespace = {
             "DOMAIN": "zeitplan",
             "CARD_RESOURCE_URL": "/zeitplan/zeitplan-card-0.5.9-beta.3.js",
@@ -95,7 +100,7 @@ class LifecycleTests(unittest.TestCase):
                 "/zeitplan/zeitplan-card-0.5.9.js",
             ),
             "add_extra_js_url": lambda _hass, url: self.frontend_added.append(url),
-            "remove_extra_js_url": lambda _hass, url: self.frontend_removed.append(url),
+            "remove_extra_js_url": remove_frontend_url,
             "PLATFORMS": ["switch"],
             "label_registry": SimpleNamespace(
                 EVENT_LABEL_REGISTRY_UPDATED="label_registry_updated"
