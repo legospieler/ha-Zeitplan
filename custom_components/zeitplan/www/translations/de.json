@@ -565,5 +565,9 @@
   "access.no_permissions": "Keine {name} freigegeben",
   "access.user_header": "Benutzer",
   "access.roles_header": "Rollen",
-  "entities.no_results": "Keine Zielentitäten für die gewählten Filter gefunden."
+  "entities.no_results": "Keine Zielentitäten für die gewählten Filter gefunden.",
+  "filter.label": "Label",
+  "filter.all_labels": "Alle Labels",
+  "filter.no_label": "Ohne Label",
+  "access.label": "Label"
 }
