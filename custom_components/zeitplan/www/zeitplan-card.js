@@ -1065,7 +1065,7 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
         this.updateSuggestedScheduleName();
       };
       kind.onchange=updateKind;
-      labelSelect.onchange=()=>{row.dataset.labelId=labelSelect.value;this.renderTargetRow(row);this.updateSuggestedScheduleName();};
+      labelSelect.onchange=()=>{row.dataset.labelId=labelSelect.value;row.dataset.labelActions='{}';this.renderTargetRow(row);this.updateSuggestedScheduleName();};
       service.onchange=()=>{this.renderTargetRow(row,service.value);this.updateSuggestedScheduleName();};
       if(kind) { kind.value=row.dataset.labelId?'label':'entity'; updateKind(); }
       let storedData=null;try{storedData=JSON.parse(row.dataset.serviceData||'{}');}catch(e){}
