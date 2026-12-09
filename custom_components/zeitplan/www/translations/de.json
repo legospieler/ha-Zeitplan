@@ -340,5 +340,21 @@
   "access.count_floors": "{count} Etagen",
   "access.count_areas": "{count} Bereiche",
   "access.count_types": "{count} Typen",
-  "access.group_delete_failed": "Gruppe konnte nicht gelöscht werden: {error}"
+  "access.group_delete_failed": "Gruppe konnte nicht gelöscht werden: {error}",
+  "access.permission.view": "Ansehen",
+  "access.permission.create": "Erstellen",
+  "access.permission.toggle": "Aktivieren",
+  "access.none_groups": "Keine Gruppen",
+  "access.none_floors": "Keine Etagen",
+  "access.none_areas": "Keine Bereiche",
+  "access.none_types": "Keine Typen",
+  "access.no_description": "Keine Beschreibung",
+  "access.no_entity_grants": "Keine Entitätsfreigaben",
+  "access.create_role": "Rolle anlegen",
+  "access.permission.view_schedules": "Zeitpläne ansehen",
+  "access.permission.create_schedules": "Zeitpläne erstellen",
+  "access.permission.edit_schedules": "Zeitpläne bearbeiten",
+  "access.permission.delete_schedules": "Zeitpläne löschen",
+  "access.permission.toggle_schedules": "Zeitpläne aktivieren/deaktivieren",
+  "access.search_placeholder": "Name oder Entity-ID"
 }
