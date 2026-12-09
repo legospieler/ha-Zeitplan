@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import ast
+import asyncio
 from pathlib import Path
 import unittest
 from types import SimpleNamespace
 
 
 INIT = Path(__file__).parents[1] / "custom_components" / "zeitplan" / "__init__.py"
-HELPERS = {"_register_label_cache_listeners", "_register_runtime_cleanup"}
+HELPERS = {"_register_label_cache_listeners", "_register_runtime_cleanup", "async_unload_entry"}
 
 
 class FakeBus:
@@ -54,7 +55,7 @@ def load_production_helpers(namespace):
     source = ast.parse(INIT.read_text(encoding="utf-8"))
     functions = [
         node for node in source.body
-        if isinstance(node, ast.FunctionDef) and node.name in HELPERS
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in HELPERS
     ]
     if {node.name for node in functions} != HELPERS:
         raise AssertionError("Could not locate production lifecycle helpers")
@@ -86,6 +87,8 @@ class LifecycleTests(unittest.TestCase):
 
         self.interval_unsubscribed_count = lambda: interval_unsubscribed
         self.namespace = {
+            "DOMAIN": "zeitplan",
+            "remove_extra_js_url": lambda *_args: None,
             "label_registry": SimpleNamespace(
                 EVENT_LABEL_REGISTRY_UPDATED="label_registry_updated"
             ),
@@ -151,6 +154,25 @@ class LifecycleTests(unittest.TestCase):
         second_entry.unload()
         self.assertEqual(self.bus.listeners, {})
         self.assertEqual(second_engine.stop_calls, 1)
+
+    def test_failed_platform_unload_keeps_entry_and_runtime_resources(self):
+        engine = FakeEngine()
+        data = {"entry-1": {"engine": engine}}
+
+        async def fail_unload(_entry, _platforms):
+            return False
+
+        hass = SimpleNamespace(
+            config_entries=SimpleNamespace(async_unload_platforms=fail_unload),
+            data={"zeitplan": data},
+        )
+        entry = SimpleNamespace(entry_id="entry-1")
+
+        result = asyncio.run(self.namespace["async_unload_entry"](hass, entry))
+
+        self.assertFalse(result)
+        self.assertIn("entry-1", data)
+        self.assertEqual(engine.stop_calls, 0)
 
     def test_engine_stop_is_registered_exactly_once(self):
         stop_callbacks = [
