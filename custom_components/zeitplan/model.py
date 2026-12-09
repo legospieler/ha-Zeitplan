@@ -246,7 +246,7 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
                     action_service = action.get("service")
                     if not isinstance(action_service, str) or action_service.count(".") != 1:
                         raise ScheduleError(f"Für {domain} muss ein gültiger Dienst ausgewählt sein")
-                    service_domain, service_name = action_service.split(".", 1)
+                    service_domain, _service_name = action_service.split(".", 1)
                     if service_domain != domain and not (
                         service_domain == "homeassistant"
                         and action_service in ALLOWED_HOMEASSISTANT_SERVICES
