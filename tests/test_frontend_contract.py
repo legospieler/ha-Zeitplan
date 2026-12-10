@@ -267,6 +267,25 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("service_data[preset.field.key]=value", save)
         self.assertIn("JSON.parse(panel.querySelector('.label-custom-json').value||'{}')", save)
 
+    
+    def test_label_target_hides_entity_picker_and_generic_entity_actions(self):
+        self.assertIn(".target-edit .entity-pick:not([hidden])", self.source)
+        self.assertIn(".action-choice:not([hidden])", self.source)
+        label_render = self.source.split("renderTargetRow(row, preferredService=null, oldData=null)", 1)[1].split(
+            "targetEditor(t)", 1
+        )[0]
+        self.assertIn("actionArea.hidden=true", label_render)
+        self.assertIn("this.renderLabelActions(row)", label_render)
+
+    def test_label_target_overview_displays_label_and_domain_specific_actions(self):
+        label_render = self.source.split("targetValueHtml(target)", 1)[1].split(
+            "liveConditionHtml(schedule)", 1
+        )[0]
+        self.assertIn("target.label_actions||{}", label_render)
+        self.assertIn("action?.value_label||action?.service", label_render)
+        self.assertIn("Label: '+esc(label?.name||target.label_id)", label_render)
+
+
 
 if __name__ == "__main__":
     unittest.main()
