@@ -31,10 +31,172 @@ class ScheduleModelTests(unittest.TestCase):
         schedule = model.validate_schedule(self.base())
         self.assertEqual(schedule["targets"][0]["service_data"]["position"], 33)
 
+    def test_homeassistant_turn_on_and_turn_off_are_allowed_for_entity_targets(self):
+        for service in ("homeassistant.turn_on", "homeassistant.turn_off"):
+            schedule = self.base()
+            schedule["targets"] = [{"entity_id": "light.kitchen", "service": service}]
+            self.assertEqual(model.validate_schedule(schedule)["targets"][0]["service"], service)
+
+    def test_global_homeassistant_services_are_rejected_for_entity_targets(self):
+        for service in (
+            "homeassistant.reload_core_config",
+            "homeassistant.restart",
+            "homeassistant.toggle",
+        ):
+            schedule = self.base()
+            schedule["targets"] = [{"entity_id": "light.kitchen", "service": service}]
+            with self.subTest(service=service), self.assertRaises(model.ScheduleError):
+                model.validate_schedule(schedule)
+
+    def test_valid_label_target(self):
+        s = self.base()
+        s["targets"] = [{"label_id": "lights", "service": "homeassistant.turn_on", "service_data": {}}]
+        target = model.validate_schedule(s)["targets"][0]
+        self.assertEqual(target["label_id"], "lights")
+        self.assertNotIn("entity_id", target)
+
+    def test_label_action_resolves_command_for_each_entity_domain(self):
+        target = {
+            "label_id": "mixed",
+            "service": "homeassistant.turn_on",
+            "label_actions": {
+                "light": {"service": "light.turn_on", "service_data": {"brightness_pct": 45}},
+                "switch": {"action": "none"},
+            },
+        }
+        light = model.resolve_label_target_action(target, "light.kitchen")
+        self.assertEqual(light["service"], "light.turn_on")
+        self.assertEqual(light["service_data"], {"brightness_pct": 45})
+        switch = model.resolve_label_target_action(target, "switch.socket")
+        self.assertTrue(switch["_no_action"])
+        self.assertEqual(switch["label_id"], "mixed")
+
+    def test_label_action_for_new_domain_defaults_to_no_action(self):
+        target = {
+            "label_id": "mixed",
+            "label_actions": {"light": {"service": "light.turn_on", "service_data": {}}},
+        }
+        resolved = model.resolve_label_target_action(target, "cover.blind")
+        self.assertTrue(resolved["_no_action"])
+        self.assertEqual(resolved["entity_id"], "cover.blind")
+
+    def test_legacy_label_action_keeps_generic_service(self):
+        target = {"label_id": "lights", "service": "homeassistant.turn_off", "service_data": {}}
+        resolved = model.resolve_label_target_action(target, "light.kitchen")
+        self.assertEqual(resolved["service"], "homeassistant.turn_off")
+        self.assertEqual(resolved["entity_id"], "light.kitchen")
+
+    def test_label_target_accepts_domain_specific_actions(self):
+        s = self.base()
+        s["targets"] = [{
+            "label_id": "mixed",
+            "label_actions": {
+                "light": {"service": "light.turn_on", "service_data": {"brightness_pct": 45}},
+                "cover": {"service": "cover.set_cover_position", "service_data": {"position": 60}},
+                "switch": {"action": "none"},
+            },
+        }]
+        target = model.validate_schedule(s)["targets"][0]
+        self.assertEqual(target["label_actions"]["light"]["service_data"], {"brightness_pct": 45})
+        self.assertEqual(target["label_actions"]["cover"]["service"], "cover.set_cover_position")
+        self.assertEqual(target["label_actions"]["switch"], {"action": "none"})
+        self.assertEqual(target["service"], "homeassistant.turn_on")
+
+    def test_label_target_rejects_cross_domain_service(self):
+        s = self.base()
+        s["targets"] = [{
+            "label_id": "lights",
+            "label_actions": {"light": {"service": "cover.open_cover", "service_data": {}}},
+        }]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_label_target_rejects_unsafe_custom_service_data(self):
+        s = self.base()
+        s["targets"] = [{
+            "label_id": "lights",
+            "label_actions": {"light": {"service": "light.turn_on", "service_data": {"entity_id": "light.other"}}},
+        }]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_label_target_rejects_invalid_action_types(self):
+        s = self.base()
+        s["targets"] = [{
+            "label_id": "lights",
+            "label_actions": {"light": {"service": "homeassistant.restart", "service_data": {}}},
+        }]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_label_target_only_allows_generic_on_off(self):
+        s = self.base()
+        s["targets"] = [{"label_id": "lights", "service": "light.turn_on", "service_data": {}}]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_label_target_rejects_entity_id_mixture(self):
+        s = self.base()
+        s["targets"] = [{"label_id": "lights", "entity_id": "light.kitchen", "service": "homeassistant.turn_on", "service_data": {}}]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_label_target_rejects_custom_service_data(self):
+        s = self.base()
+        s["targets"] = [{"label_id": "lights", "service": "homeassistant.turn_on", "service_data": {"brightness_pct": 50}}]
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+
+
     def test_allows_sequential_actions_on_same_entity(self):
         s = self.base(); s["targets"].append({"entity_id":"cover.kueche", "service":"cover.close_cover", "service_data":{}})
         schedule = model.validate_schedule(s)
         self.assertEqual(len(schedule["targets"]), 2)
+
+    def test_annual_repeat_preserves_season_day_mode(self):
+        s = self.base()
+        s.update(repeat_type="annual", annual_mode="season", season_day_id="good_friday")
+        result = model.validate_schedule(s)
+        self.assertEqual(result["repeat_type"], "annual")
+        self.assertEqual(result["annual_mode"], "season")
+        self.assertEqual(result["season_day_id"], "good_friday")
+        self.assertNotIn("annual_date", result)
+        self.assertEqual(result["weekdays"], [])
+        self.assertEqual(result["interval_weeks"], 1)
+
+    def test_annual_repeat_accepts_fixed_month_and_day(self):
+        s = self.base()
+        s.update(repeat_type="annual", annual_mode="fixed", annual_date="12-24")
+        result = model.validate_schedule(s)
+        self.assertEqual(result["annual_mode"], "fixed")
+        self.assertEqual(result["annual_date"], "12-24")
+        self.assertNotIn("season_day_id", result)
+
+    def test_annual_fixed_date_rejects_invalid_month_and_day(self):
+        for value in ("13-01", "04-31", "1-01", "abcd-ef"):
+            s = self.base()
+            s.update(repeat_type="annual", annual_mode="fixed", annual_date=value)
+            with self.subTest(value=value), self.assertRaises(model.ScheduleError):
+                model.validate_schedule(s)
+
+    def test_annual_repeat_requires_a_date_for_fixed_mode(self):
+        s = self.base()
+        s.update(repeat_type="annual", annual_mode="fixed")
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_annual_repeat_requires_a_season_day_id_in_season_mode(self):
+        s = self.base()
+        s.update(repeat_type="annual", annual_mode="season")
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_non_annual_repeat_does_not_keep_season_day_reference(self):
+        s = self.base()
+        s.update(repeat_type="once", season_day_id="good_friday")
+        result = model.validate_schedule(s)
+        self.assertNotIn("season_day_id", result)
 
     def test_accepts_long_weekly_interval(self):
         s = self.base(); s["interval_weeks"] = 52
@@ -321,6 +483,16 @@ class TestSeasonDayCatalogue(unittest.TestCase):
         self.assertEqual(season_day_date(mothers_day, 2027), model.date(2027, 5, 9))
         last_sunday_october = {"id":"dst_winter","name":"Winterzeit","kind":"weekday_nth","month":10,"weekday":6,"occurrence":-1}
         self.assertEqual(season_day_date(last_sunday_october, 2027), model.date(2027, 10, 31))
+
+    def test_weekday_before_and_after_date_rules(self):
+        season_day_date = season_days_module.season_day_date
+        before = {"id":"before","name":"Mittwoch vor dem 23.","kind":"weekday_before","month":11,"day":23,"weekday":2}
+        after = {"id":"after","name":"Mittwoch nach dem 23.","kind":"weekday_after","month":11,"day":23,"weekday":2}
+        self.assertEqual(season_day_date(before, 2026), model.date(2026, 11, 18))
+        self.assertEqual(season_day_date(after, 2026), model.date(2026, 11, 25))
+        same_weekday_after = {"id":"same_day_after","name":"Montag nach dem 2.","kind":"weekday_after","month":11,"day":2,"weekday":0}
+        self.assertEqual(season_day_date(same_weekday_after, 2026), model.date(2026, 11, 9))
+        self.assertEqual(season_days_module.validate_season_day(after)["kind"], "weekday_after")
 
     def test_custom_catalogue_anchor_is_used(self):
         normalize_season_days = season_days_module.normalize_season_days

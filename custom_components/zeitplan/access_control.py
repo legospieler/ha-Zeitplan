@@ -1,8 +1,9 @@
 """Central user, role, entity-group and entity-scope access rules for Zeitplan.
 
-Roles are the sole source of permissions for non-admin users. Within a role,
-group, floor, area and domain must all match. Multiple roles are additive.
-An empty selection never grants access.
+Individual entity targets use the role's group, floor, area and domain scopes.
+Label targets are authorized independently by explicitly granted label IDs;
+their members are deliberately not evaluated against individual-entity scopes.
+Multiple roles are additive. An empty selection never grants access.
 """
 from __future__ import annotations
 from copy import deepcopy
@@ -22,6 +23,10 @@ def _normalize_scope(value: dict[str, Any], seen_groups: set[str]) -> dict[str, 
         "floors": sorted({str(x) for x in value.get("floors", []) if str(x)}),
         "areas": sorted({str(x) for x in value.get("areas", []) if str(x)}),
         "types": sorted({str(x) for x in value.get("types", []) if str(x)}),
+        # Existing roles retain their former individual-entity behavior.
+        "allow_entity_targets": bool(value.get("allow_entity_targets", True)),
+        "allow_label_targets": bool(value.get("allow_label_targets", False)),
+        "labels": sorted({str(x) for x in value.get("labels", []) if str(x)}),
     }
 
 
@@ -89,7 +94,15 @@ def profile_for(connection: Any, access: dict[str, Any], roles_enabled: bool = T
     # Union lists are display summaries only; authorization evaluates each complete role scope.
     return {"admin": False, "roles": [r["id"] for r in assigned],
             **{key: sorted({v for role in assigned for v in role.get(key, [])}) for key in SCOPE_KEYS},
-            "role_scopes": [{key: deepcopy(role.get(key, [])) for key in SCOPE_KEYS} for role in assigned],
+            "role_scopes": [
+                {
+                    **{key: deepcopy(role.get(key, [])) for key in SCOPE_KEYS},
+                    "allow_entity_targets": role.get("allow_entity_targets", True),
+                    "allow_label_targets": role.get("allow_label_targets", False),
+                    "labels": deepcopy(role.get("labels", [])),
+                }
+                for role in assigned
+            ],
             "groups_configured": bool(access.get("groups")), "permissions": permissions}
 
 
@@ -99,6 +112,10 @@ def profile_can(profile: dict[str, Any] | None, permission: str) -> bool:
 
 def _scope_allows(entity_id: str, scope: dict[str, Any], entity_groups: dict[str, list[str]],
                   entity_areas: dict[str, str], entity_floors: dict[str, str], require_group: bool = True) -> bool:
+    domain = entity_id.split(".", 1)[0]
+    # Persons and zones are explicitly granted by role entity-type scope.
+    if domain in ("person", "zone"):
+        return domain in set(scope.get("types", []))
     assigned = set(entity_groups.get(entity_id, []))
     if require_group and (not assigned or not assigned.intersection(scope.get("groups", []))):
         return False
@@ -141,8 +158,13 @@ def condition_entity_ids(node: dict[str, Any] | None) -> set[str]:
             result.add(value)
     elif kind in ("home", "away", "zone", "binary"):
         value = node.get("entity_id")
-        if isinstance(value, str) and value and not value.startswith("person."):
+        if isinstance(value, str) and value:
             result.add(value)
+        if kind == "zone":
+            zone_ids = node.get("zone_entity_ids")
+            if not isinstance(zone_ids, list):
+                zone_ids = [node.get("zone_entity_id")]
+            result.update(zone_id for zone_id in zone_ids if isinstance(zone_id, str) and zone_id)
     return result
 
 
@@ -159,5 +181,50 @@ def schedule_is_allowed(schedule: dict[str, Any], profile: dict[str, Any] | None
         return False
     if profile.get("admin") or profile.get("unrestricted"):
         return True
-    return all(entity_is_allowed(e, profile, entity_groups, entity_areas, entity_floors)
-               for e in schedule_entity_ids(schedule))
+    # Target modes are deliberately independent: individual targets must satisfy
+    # the complete entity scope of one assigned role, while label targets require
+    # an explicit label grant and bypass all individual-entity scope dimensions.
+    role_scopes = profile.get("role_scopes", [])
+    for target in schedule.get("targets", []):
+        if not isinstance(target, dict):
+            return False
+        label_id = target.get("label_id")
+        if isinstance(label_id, str) and label_id:
+            if not any(
+                scope.get("allow_label_targets", False) and label_id in scope.get("labels", [])
+                for scope in role_scopes
+            ):
+                return False
+            continue
+        entity_id = target.get("entity_id")
+        if not isinstance(entity_id, str) or not entity_id:
+            return False
+        if not any(
+            scope.get("allow_entity_targets", True)
+            and _scope_allows(
+                entity_id, scope, entity_groups, entity_areas, entity_floors,
+                require_group=profile.get("groups_configured", True),
+            )
+            for scope in role_scopes
+        ):
+            return False
+
+    # Conditions are not label actions. Their entity references remain subject
+    # to the normal individual-entity scope.
+    return all(
+        entity_is_allowed(entity_id, profile, entity_groups, entity_areas, entity_floors)
+        for entity_id in condition_entity_ids(schedule.get("condition"))
+    )
+
+
+
+def user_can_control_entity(user: Any, entity_id: str, policy: str) -> bool:
+    """Return whether an active Home Assistant user may control an entity."""
+    permissions = getattr(user, "permissions", None)
+    checker = getattr(permissions, "check_entity", None)
+    return bool(
+        user
+        and getattr(user, "is_active", False)
+        and callable(checker)
+        and checker(entity_id, policy)
+    )

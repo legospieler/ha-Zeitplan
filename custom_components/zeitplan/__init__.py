@@ -8,10 +8,11 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.helpers.storage import Store
-from homeassistant.helpers import area_registry, device_registry, entity_registry, floor_registry
+from homeassistant.helpers import area_registry, device_registry, entity_registry, floor_registry, label_registry
 from homeassistant.helpers import config_validation as cv
 from homeassistant.components import websocket_api, persistent_notification
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
@@ -20,7 +21,8 @@ from homeassistant.components.http import StaticPathConfig
 from .const import DOMAIN, STORAGE_KEY, STORAGE_VERSION
 from .history import normalize_history_retention_days, prune_history_entries
 from .access_control import (empty_access_control, normalize_access_control, profile_for, profile_can, entity_is_allowed, schedule_is_allowed, condition_entity_ids, is_admin)
-from .model import ScheduleError, async_condition_matches, async_condition_report, condition_matches, season_matches, validate_schedule
+from .security import async_execute_as_creator, get_authorized_upcoming_events
+from .model import ScheduleError, async_condition_matches, async_condition_report, condition_matches, resolve_label_target_action, season_matches, validate_schedule
 from .scheduler import ScheduleEngine
 from .season_days import (DEFAULT_GERMAN_SEASON_DAYS, DEFAULT_ISLAMIC_SEASON_DAYS, normalize_season_days, normalize_season_settings, season_day_date, validate_season_day)
 
@@ -28,13 +30,48 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[str] = ["switch"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.5.9.js"
-LEGACY_CARD_RESOURCE_URLS = ("/zeitplan/zeitplan-card-0.5.6.js",)
+CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.6.0-rc.1.js"
+LEGACY_CARD_RESOURCE_URLS = (
+    "/zeitplan/zeitplan-card-0.5.6.js",
+    "/zeitplan/zeitplan-card-0.5.9.js",
+    "/zeitplan/zeitplan-card-0.5.9-beta.3.js",
+    "/zeitplan/zeitplan-card-0.5.9-beta.4.js",
+    "/zeitplan/zeitplan-card-0.5.10-beta.1.js",
+    "/zeitplan/zeitplan-card-0.5.10-beta.2.js",
+    "/zeitplan/zeitplan-card-0.5.10-beta.3.js",
+    "/zeitplan/zeitplan-card-0.5.10-beta.4.js",
+    "/zeitplan/zeitplan-card-0.5.10-beta.5.js",
+    "/zeitplan/zeitplan-card-0.5.10-beta.6.js",
+    "/zeitplan/zeitplan-card-0.5.10-beta.7.js",
+)
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     hass.data.setdefault(DOMAIN, {})
     return True
+
+
+def _register_frontend_module(hass: HomeAssistant, domain_data: dict[str, Any]) -> None:
+    """Register the card module once for this Home Assistant runtime.
+
+    The browser keeps custom element definitions for the lifetime of its document.
+    Removing the backend URL on ConfigEntry unload cannot unload those definitions
+    and makes a subsequent integration reload needlessly dependent on a new page load.
+    Keep the module URL registered across entry unload/reload; a fresh Home Assistant
+    runtime starts with empty domain data and registers it again.
+    """
+    if domain_data.get("frontend_module_registered"):
+        return
+
+    # Clean up resource URLs used by earlier stable and beta builds before registering this version.
+    for legacy_url in LEGACY_CARD_RESOURCE_URLS:
+        try:
+            remove_extra_js_url(hass, legacy_url)
+        except KeyError:
+            # The legacy URL is not present in every Home Assistant runtime.
+            pass
+    add_extra_js_url(hass, CARD_RESOURCE_URL)
+    domain_data["frontend_module_registered"] = True
 
 
 def _area_data(hass: HomeAssistant) -> tuple[list[dict[str, str]], dict[str, str]]:
@@ -90,7 +127,105 @@ def _floor_data(hass: HomeAssistant) -> tuple[list[dict[str, str]], dict[str, st
     return floor_list, entity_floors
 
 
-def _entity_catalogue(hass: HomeAssistant, areas: dict[str, str], floors: dict[str, str]) -> list[dict[str, Any]]:
+def _build_label_data(hass: HomeAssistant) -> tuple[list[dict[str, str]], dict[str, list[str]]]:
+    """Build effective label assignments once from Home Assistant registries."""
+    labels = label_registry.async_get(hass)
+    areas = area_registry.async_get(hass)
+    devices = device_registry.async_get(hass)
+    entities = entity_registry.async_get(hass)
+
+    # Iterate devices through the supported config-entry API, not the deprecated mapping.
+    device_entries = {}
+    for config_entry in hass.config_entries.async_entries():
+        for device in device_registry.async_entries_for_config_entry(devices, config_entry.entry_id):
+            device_entries[device.id] = device
+
+    label_list = [
+        {"label_id": item.label_id, "name": item.name}
+        for item in labels.labels.values()
+    ]
+    label_list.sort(key=lambda item: item["name"].casefold())
+    area_labels = {item.id: set(item.labels) for item in areas.areas.values()}
+    entity_labels: dict[str, list[str]] = {}
+    for entity in entities.entities.values():
+        assigned = set(entity.labels)
+        device = device_entries.get(entity.device_id) if entity.device_id else None
+        if device:
+            assigned.update(device.labels)
+        area_id = entity.area_id or (device.area_id if device else None)
+        if area_id:
+            assigned.update(area_labels.get(area_id, set()))
+        if assigned:
+            entity_labels[entity.entity_id] = sorted(assigned)
+    return label_list, entity_labels
+
+
+def _get_cached_label_data(hass: HomeAssistant, cache: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, list[str]]]:
+    """Return cached labels, rebuilding only after a registry change."""
+    if cache.get("value") is None:
+        cache["value"] = _build_label_data(hass)
+    return cache["value"]
+
+
+def _invalidate_label_cache(cache: dict[str, Any]) -> None:
+    """Invalidate the effective-label snapshot after a registry update."""
+    cache["value"] = None
+
+
+def _schedule_targets_entity(
+    hass: HomeAssistant,
+    cache: dict[str, Any],
+    schedule: dict[str, Any],
+    entity_id: str,
+) -> bool:
+    """Return whether an active entity is a direct or current label target."""
+    if hass.states.get(entity_id) is None:
+        return False
+
+    effective_labels = None
+    for target in schedule.get("targets", []):
+        if not isinstance(target, dict):
+            continue
+        if target.get("entity_id") == entity_id:
+            return True
+
+        label_id = target.get("label_id")
+        if not isinstance(label_id, str) or not label_id:
+            continue
+        if effective_labels is None:
+            _labels, effective_labels = _get_cached_label_data(hass, cache)
+        if label_id in effective_labels.get(entity_id, []):
+            return True
+
+    return False
+
+
+def _register_label_cache_listeners(hass: HomeAssistant, entry: ConfigEntry, cache: dict[str, Any]) -> None:
+    """Invalidate effective label data for every registry that can change inheritance."""
+    def invalidate_label_cache(_event) -> None:
+        _invalidate_label_cache(cache)
+
+    for registry_event in (
+        label_registry.EVENT_LABEL_REGISTRY_UPDATED,
+        entity_registry.EVENT_ENTITY_REGISTRY_UPDATED,
+        device_registry.EVENT_DEVICE_REGISTRY_UPDATED,
+        area_registry.EVENT_AREA_REGISTRY_UPDATED,
+    ):
+        entry.async_on_unload(hass.bus.async_listen(registry_event, invalidate_label_cache))
+
+def _register_runtime_cleanup(
+    entry: ConfigEntry,
+    engine: ScheduleEngine,
+    unsubscribe_history_prune,
+    unsubscribe_core_config,
+) -> None:
+    """Attach runtime cleanup to the ConfigEntry unload lifecycle exactly once."""
+    entry.async_on_unload(unsubscribe_history_prune)
+    entry.async_on_unload(engine.stop)
+    entry.async_on_unload(unsubscribe_core_config)
+
+
+def _entity_catalogue(hass: HomeAssistant, areas: dict[str, str], floors: dict[str, str], labels: dict[str, list[str]] | None = None) -> list[dict[str, Any]]:
     """Build the central catalogue from Home Assistant's entity registry."""
     registry = entity_registry.async_get(hass)
     result = []
@@ -102,29 +237,38 @@ def _entity_catalogue(hass: HomeAssistant, areas: dict[str, str], floors: dict[s
             "domain": entry.domain,
             "area_id": areas.get(entry.entity_id),
             "floor_id": floors.get(entry.entity_id),
+            "labels": (labels or {}).get(entry.entity_id, []),
         })
     return sorted(result, key=lambda item: (item["domain"], item["name"].casefold()))
 
 
-def _zone_list(hass: HomeAssistant) -> list[dict[str, str]]:
+def _zone_list(hass: HomeAssistant, allowed_entities: set[str] | None = None) -> list[dict[str, str]]:
     return [
         {"entity_id": state.entity_id, "name": state.attributes.get("friendly_name", state.entity_id)}
         for state in hass.states.async_all("zone")
+        if allowed_entities is None or state.entity_id in allowed_entities
     ]
 
 
 def _location_entities(
     hass: HomeAssistant,
     allowed_device_trackers: list[str] | None = None,
+    allowed_entities: set[str] | None = None,
 ) -> list[dict[str, str]]:
-    """Return all HA persons and only centrally allowed device trackers."""
-    allowed = None if allowed_device_trackers is None else set(allowed_device_trackers)
+    """Return only persons and trackers within the caller's effective scope."""
+    allowed_trackers = None if allowed_device_trackers is None else set(allowed_device_trackers)
     found = []
     for state in hass.states.async_all():
         domain = state.entity_id.split(".", 1)[0]
-        if domain != "person" and not (
-            domain == "device_tracker" and (allowed is None or state.entity_id in allowed)
-        ):
+        if domain == "person":
+            if allowed_entities is not None and state.entity_id not in allowed_entities:
+                continue
+        elif domain == "device_tracker":
+            if allowed_trackers is not None and state.entity_id not in allowed_trackers:
+                continue
+            if allowed_entities is not None and state.entity_id not in allowed_entities:
+                continue
+        else:
             continue
         found.append({
             "entity_id": state.entity_id,
@@ -133,6 +277,39 @@ def _location_entities(
         })
     return sorted(found, key=lambda item: item["name"].casefold())
 
+
+def _register_websocket_dispatchers(hass: HomeAssistant, handlers: dict[str, Any]) -> None:
+    """Register stable WebSocket dispatchers once; resolve the live entry per call."""
+    for command_handler in handlers.values():
+        command = command_handler._ws_command
+        schema = command_handler._ws_schema
+
+        def dispatch_factory(command_name: str, command_schema):
+            def dispatch(ws_hass, connection, msg):
+                current_domain_data = ws_hass.data.get(DOMAIN, {})
+                active_handlers = [
+                    entry_data.get("websocket_handlers", {}).get(command_name)
+                    for entry_id, entry_data in current_domain_data.items()
+                    if isinstance(entry_data, dict) and entry_data.get("websocket_active")
+                ]
+                active_handlers = [handler for handler in active_handlers if handler is not None]
+                if len(active_handlers) != 1:
+                    connection.send_error(
+                        msg["id"], "not_loaded",
+                        "Die Zeitplan-Integration ist derzeit nicht geladen",
+                    )
+                    return
+                active_handlers[0](ws_hass, connection, msg)
+
+            # Home Assistant uses False as the schema marker for commands that
+            # only require the base "type" field. Do not redecorate the dispatcher:
+            # websocket_command(False) attempts to access False.validators.
+            # async_register_command reads these two attributes directly.
+            dispatch._ws_command = command_name
+            dispatch._ws_schema = command_schema
+            return dispatch
+
+        websocket_api.async_register_command(hass, dispatch_factory(command, schema))
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
@@ -156,13 +333,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ),
         ])
         domain_data["frontend_registered"] = True
-    if not domain_data.get("frontend_module_registered"):
-        # Remove resource entries left behind by installations upgraded from 0.5.8.
-        # The old URL was versioned as 0.5.6 and was not removed by the previous unload path.
-        for legacy_url in LEGACY_CARD_RESOURCE_URLS:
-            remove_extra_js_url(hass, legacy_url)
-        add_extra_js_url(hass, card_url)
-        domain_data["frontend_module_registered"] = True
+    _register_frontend_module(hass, domain_data)
 
     store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
     saved = await store.async_load() or {}
@@ -196,8 +367,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "roles_enabled": bool(saved.get("roles_enabled", False)),
         "persist_lock": asyncio.Lock(),
         "engine": None,
+        "label_cache": {"value": None},
     }
     domain_data[entry.entry_id] = data
+
+    _register_label_cache_listeners(hass, entry, data["label_cache"])
 
     async def persist() -> None:
         async with data["persist_lock"]:
@@ -280,12 +454,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass, prune_history_periodically, timedelta(hours=1)
     )
 
-    def log(schedule: dict[str, Any], status: str, message: str, when=None, user=None, event_type=None) -> None:
+    def log(schedule: dict[str, Any], status: str, message: str, when=None, user=None, event_type=None, entity_id=None, label_id=None) -> None:
         from homeassistant.util import dt as dt_util
         actor = user or {}
         entity_ids = {target.get("entity_id") for target in schedule.get("targets", []) if isinstance(target.get("entity_id"), str)}
         entity_ids.update(condition_entity_ids(schedule.get("condition")))
-        data["history"].append({
+        if isinstance(entity_id, str):
+            entity_ids.add(entity_id)
+        entry = {
             "at": (when or dt_util.now()).isoformat(),
             "schedule_id": schedule.get("id"),
             "name": schedule.get("name", "Zeitplan"),
@@ -295,7 +471,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "user_id": actor.get("id"),
             "user_name": actor.get("name"),
             "entity_ids": sorted(entity_ids),
-        })
+        }
+        if isinstance(entity_id, str):
+            entry["entity_id"] = entity_id
+        if isinstance(label_id, str):
+            entry["label_id"] = label_id
+        data["history"].append(entry)
         data["history"] = prune_history_entries(data["history"], data["history_retention_days"])
 
     async def execute(schedule: dict[str, Any], due) -> None:
@@ -315,23 +496,63 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await persist()
             return
 
+        # Resolve label targets at execution time so newly assigned entities are included.
+        # The registry snapshot is cached and invalidated by HA registry update events.
+        expanded_targets: list[dict[str, Any]] = []
+        _labels, effective_entity_labels = _get_cached_label_data(hass, data["label_cache"])
+        for configured_target in schedule["targets"]:
+            label_id = configured_target.get("label_id")
+            if label_id:
+                matching_ids = sorted(
+                    entity_id for entity_id, assigned_labels in effective_entity_labels.items()
+                    if label_id in assigned_labels and hass.states.get(entity_id) is not None
+                )
+                if not matching_ids:
+                    log(schedule, "skipped", f"Label {label_id}: keine aktiven Entitäten zugeordnet", due, label_id=label_id)
+                    continue
+                if len(matching_ids) > 500:
+                    log(schedule, "error", f"Label {label_id}: {len(matching_ids)} Entitäten überschreiten das Sicherheitslimit von 500", due, label_id=label_id)
+                    continue
+                for entity_id in matching_ids:
+                    # Legacy label schedules retain their original generic on/off action.
+                    expanded_targets.append(
+                        resolve_label_target_action(configured_target, entity_id)
+                    )
+            else:
+                expanded_targets.append(configured_target)
+
         ran = 0
-        for index, target in enumerate(schedule["targets"], start=1):
+        for index, target in enumerate(expanded_targets, start=1):
             latest = next((item for item in data["schedules"] if item.get("id") == schedule.get("id")), None)
             if latest is None or latest is not schedule or not latest.get("enabled", True):
-                log(schedule, "skipped", "Zeitplan wurde während der Ausführung geändert oder deaktiviert; Rest abgebrochen", due)
+                for remaining in expanded_targets[index - 1:]:
+                    remaining_id = remaining.get("entity_id")
+                    log(
+                        schedule, "skipped",
+                        f"{remaining_id}: Zeitplan während der Ausführung geändert oder deaktiviert",
+                        due, entity_id=remaining_id, label_id=remaining.get("label_id"),
+                    )
                 break
             entity_id = target["entity_id"]
             if data["entity_locks"].get(entity_id, False):
-                log(schedule, "skipped", f"Aktion {index}: {entity_id}: globale Entitätssperre aktiv", due)
+                log(schedule, "skipped", f"Aktion {index}: {entity_id}: globale Entitätssperre aktiv", due, entity_id=entity_id, label_id=target.get("label_id"))
                 await persist()
                 continue
             if schedule.get("entity_enabled", {}).get(entity_id, True) is False:
-                log(schedule, "skipped", f"Aktion {index}: {entity_id}: Ziel in diesem Zeitplan deaktiviert", due)
+                log(schedule, "skipped", f"Aktion {index}: {entity_id}: Ziel in diesem Zeitplan deaktiviert", due, entity_id=entity_id, label_id=target.get("label_id"))
                 await persist()
                 continue
             if hass.states.get(entity_id) is None:
-                log(schedule, "error", f"Aktion {index}: {entity_id}: Entität nicht vorhanden oder nicht geladen", due)
+                log(schedule, "error", f"Aktion {index}: {entity_id}: Entität nicht vorhanden oder nicht geladen", due, entity_id=entity_id, label_id=target.get("label_id"))
+                await persist()
+                continue
+
+            if target.get("_no_action"):
+                log(
+                    schedule, "skipped",
+                    f"Aktion {index}: {entity_id}: Für den Typ {entity_id.split('.', 1)[0]} ist „Keine Aktion“ festgelegt",
+                    due, entity_id=entity_id, label_id=target.get("label_id"),
+                )
                 await persist()
                 continue
 
@@ -339,18 +560,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             service_data = dict(target.get("service_data", {}))
             service_data["entity_id"] = entity_id
             try:
-                if not hass.services.has_service(domain, service):
-                    raise RuntimeError(f"Dienst {domain}.{service} ist nicht mehr registriert")
-                await hass.services.async_call(domain, service, service_data, blocking=True)
+                executed, denial_reason = await async_execute_as_creator(
+                    hass, schedule, entity_id, domain, service, service_data, Context, POLICY_CONTROL
+                )
+                if not executed:
+                    log(schedule, "skipped", f"Aktion {index}: {denial_reason}", due, entity_id=entity_id, label_id=target.get("label_id"))
+                    await persist()
+                    continue
                 ran += 1
-                log(schedule, "executed", f"Aktion {index}: {entity_id}: {domain}.{service} ({target.get('value_label', '')})", due)
+                log(schedule, "executed", f"Aktion {index}: {entity_id}: {domain}.{service} ({target.get('value_label', '')})", due, entity_id=entity_id, label_id=target.get("label_id"))
                 await persist()
             except Exception as err:
                 _LOGGER.exception("Zeitplan-Aktion fehlgeschlagen: %s / %s", schedule.get("name"), entity_id)
-                log(schedule, "error", f"Aktion {index}: {entity_id}: {type(err).__name__}: {err}", due)
+                log(schedule, "error", f"Aktion {index}: {entity_id}: {type(err).__name__}: {err}", due, entity_id=entity_id, label_id=target.get("label_id"))
                 await persist()
                 if not target.get("continue_on_error", True):
-                    log(schedule, "skipped", "Weitere Aktionen wegen continue_on_error=false abgebrochen", due)
+                    for remaining in expanded_targets[index:]:
+                        remaining_id = remaining.get("entity_id")
+                        log(
+                            schedule, "skipped",
+                            f"{remaining_id}: wegen vorherigem Fehler und continue_on_error=false nicht ausgeführt",
+                            due, entity_id=remaining_id, label_id=remaining.get("label_id"),
+                        )
                     break
 
         if ran == 0:
@@ -475,24 +706,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         by_target: dict[tuple[str, str], tuple[dict[str, Any], dict[str, Any]]] = {}
         conflicts = []
         for at, schedule in events:
+            _labels, effective_entity_labels = _get_cached_label_data(hass, data["label_cache"])
             for target in schedule["targets"]:
-                entity_id = target["entity_id"]
-                if data["entity_locks"].get(entity_id, False) or schedule.get("entity_enabled", {}).get(entity_id, True) is False:
-                    continue
-                key = (at, entity_id)
-                previous = by_target.get(key)
-                if previous is None:
-                    by_target[key] = (schedule, target)
-                    continue
-                previous_schedule, previous_target = previous
-                if previous_schedule["id"] == schedule["id"]:
-                    continue
-                if (previous_target["service"], previous_target.get("service_data", {})) != (target["service"], target.get("service_data", {})):
-                    conflicts.append({
-                        "at": at, "entity_id": entity_id,
-                        "first": previous_schedule["name"], "second": schedule["name"],
-                        "first_id": previous_schedule["id"], "second_id": schedule["id"],
-                    })
+                if target.get("label_id"):
+                    target_ids = [
+                        entity_id for entity_id, assigned in effective_entity_labels.items()
+                        if target["label_id"] in assigned and hass.states.get(entity_id) is not None
+                    ]
+                else:
+                    target_ids = [target["entity_id"]]
+                for entity_id in target_ids:
+                    if data["entity_locks"].get(entity_id, False) or schedule.get("entity_enabled", {}).get(entity_id, True) is False:
+                        continue
+                    key = (at, entity_id)
+                    previous = by_target.get(key)
+                    if previous is None:
+                        by_target[key] = (schedule, target)
+                        continue
+                    previous_schedule, previous_target = previous
+                    if previous_schedule["id"] == schedule["id"]:
+                        continue
+                    if (previous_target["service"], previous_target.get("service_data", {})) != (target["service"], target.get("service_data", {})):
+                        conflicts.append({
+                            "at": at, "entity_id": entity_id,
+                            "first": previous_schedule["name"], "second": schedule["name"],
+                            "first_id": previous_schedule["id"], "second_id": schedule["id"],
+                        })
         return conflicts
 
 
@@ -555,19 +794,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     @websocket_api.async_response
     async def ws_list(hass, connection, msg):
         profile, areas, entity_areas, floors, entity_floors = access_context(connection)
-        if profile is None or not profile_can(profile, 'view'):
+        if profile is None or not profile_can(profile, "view"):
+            # Return only an empty response shape. Do not expose configuration,
+            # entity metadata, calendars, zones, or runtime state without view rights.
             connection.send_result(msg["id"], {
                 "access_configured": False, "schedules": [], "history": [],
                 "upcoming": [], "calendar_events": [], "conflicts": [],
                 "predefined_entities": [], "all_entities": [],
                 "all_entities_allowed": False, "location_entities": [],
-                "areas": areas, "floors": floors, "entity_areas": {}, "entity_floors": {},
-                "access_profile": None, "zones": _zone_list(hass),
-                "season_days": data["season_days"], "season_settings": data["season_settings"],
-                "season_preview": season_preview(), "engine_safety": engine.safety_status,
+                "areas": [], "floors": [], "labels": [], "entity_areas": {},
+                "entity_floors": {}, "entity_labels": {}, "access_profile": None,
+                "zones": [], "season_days": [], "season_settings": {},
+                "season_preview": [], "engine_safety": {},
             })
             return
 
+        labels, entity_labels = _get_cached_label_data(hass, data["label_cache"])
         entity_groups = data["access_control"]["entity_groups"]
         all_states = hass.states.async_all()
         allowed_entities = [
@@ -647,17 +889,47 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "calendar_events": events,
             "conflicts": visible_conflicts,
             "entity_locks": {key: value for key, value in data["entity_locks"].items() if key in allowed_set},
-            "zones": _zone_list(hass),
+            "zones": _zone_list(hass, allowed_set),
             "predefined_entities": grouped_entities,
             "all_entities": allowed_entities,
-            "entity_groups": entity_groups,
-            "groups": data["access_control"]["groups"],
+            "entity_groups": {
+                entity_id: group_ids for entity_id, group_ids in entity_groups.items()
+                if entity_id in allowed_set
+            },
+            "groups": [
+                group for group in data["access_control"]["groups"]
+                if any(
+                    group["id"] in group_ids
+                    for entity_id, group_ids in entity_groups.items()
+                    if entity_id in allowed_set
+                )
+            ],
+            # Label grants are independent of the current members' entity scopes.
+            "labels": [
+                item for item in labels
+                if profile.get("admin") or profile.get("unrestricted")
+                or any(
+                    scope.get("allow_label_targets", False) and item["label_id"] in scope.get("labels", [])
+                    for scope in profile.get("role_scopes", [])
+                )
+            ],
+            "entity_labels": {key: value for key, value in entity_labels.items() if key in allowed_set},
             "all_entities_allowed": bool(profile.get("admin") or profile.get("unrestricted") or profile.get("allow_ungrouped") or not data["access_control"]["groups"]),
-            "areas": areas,
-            "floors": floors,
+            "areas": [
+                area for area in areas
+                if area["area_id"] in {
+                    entity_areas[entity_id] for entity_id in allowed_set if entity_id in entity_areas
+                }
+            ],
+            "floors": [
+                floor for floor in floors
+                if floor["floor_id"] in {
+                    entity_floors[entity_id] for entity_id in allowed_set if entity_id in entity_floors
+                }
+            ],
             "entity_areas": {key: value for key, value in entity_areas.items() if key in allowed_set},
             "entity_floors": {key: value for key, value in entity_floors.items() if key in allowed_set},
-            "location_entities": _location_entities(hass, visible_trackers),
+            "location_entities": _location_entities(hass, visible_trackers, allowed_set),
             "calendar_entities": [
                 {"entity_id": state.entity_id, "name": state.attributes.get("friendly_name", state.entity_id)}
                 for state in hass.states.async_all("calendar") if state.entity_id in allowed_set
@@ -696,6 +968,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             return
         areas, entity_areas = _area_data(hass)
         floors, entity_floors = _floor_data(hass)
+        labels, entity_labels = _get_cached_label_data(hass, data["label_cache"])
         users = await hass.auth.async_get_users()
         connection.send_result(msg["id"], {
             "roles_enabled": data["roles_enabled"],
@@ -711,8 +984,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "profiles": data["access_control"]["users"],
             "areas": areas,
             "floors": floors,
-            "entities": _entity_catalogue(hass, entity_areas, entity_floors),
-            "types": sorted({entry.domain for entry in entity_registry.async_get(hass).entities.values()}),
+            "entities": _entity_catalogue(hass, entity_areas, entity_floors, entity_labels),
+            "labels": labels,
+            "types": sorted({entry.domain for entry in entity_registry.async_get(hass).entities.values()} | {"person", "zone"}),
         })
 
     @websocket_api.websocket_command({vol.Required("type"): "zeitplan/access_settings_save", vol.Required("roles_enabled"): bool})
@@ -744,11 +1018,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 raise ValueError("Nicht vorhandene Entitäten: " + ", ".join(sorted(unknown_entities)))
             known_areas = {item["area_id"] for item in areas}
             known_floors = {item["floor_id"] for item in floors}
-            known_types = {item["domain"] for item in catalogue}
+            # Presence and zone conditions are authorized explicitly by role type.
+            known_types = {item["domain"] for item in catalogue} | {"person", "zone"}
+            known_labels = {
+                item["label_id"]
+                for item in _get_cached_label_data(hass, data["label_cache"])[0]
+            }
             # User entries contain role assignments only. Entity scopes belong
             # exclusively to roles; "__none__" is an intentional scope token.
             for role in normalized["roles"]:
                 profile_id = role["id"]
+                if set(role["labels"]) - known_labels:
+                    raise ValueError(f"Ungültiges Label in Rolle {profile_id}")
                 if set(role["areas"]) - known_areas - {"__none__"}:
                     raise ValueError(f"Ungültiger Bereich in Rolle {profile_id}")
                 if set(role["floors"]) - known_floors - {"__none__"}:
@@ -766,10 +1047,39 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def ws_save(hass, connection, msg):
         try:
             item = validate_schedule(msg["schedule"])
+            if item.get("repeat_type") == "annual" and item.get("annual_mode", "season") == "season":
+                season_day_id = item.get("season_day_id")
+                if not any(entry.get("id") == season_day_id for entry in active_season_days()):
+                    raise ScheduleError("Der ausgewählte saisonale Tag ist nicht vorhanden oder im Saisonkalender deaktiviert")
             profile, _areas, entity_areas, _floors, entity_floors = access_context(connection)
             if not schedule_is_allowed(item, profile, data["access_control"]["entity_groups"], entity_areas, entity_floors):
                 raise ScheduleError("Der Zeitplan enthält mindestens eine Entität, für die du keine Berechtigung hast")
             for target in item["targets"]:
+                label_id = target.get("label_id")
+                if label_id:
+                    labels, entity_labels = _get_cached_label_data(hass, data["label_cache"])
+                    if label_id not in {label["label_id"] for label in labels}:
+                        raise ScheduleError(f"Label {label_id} ist nicht vorhanden")
+                    matching_ids = [
+                        entity_id for entity_id, assigned in entity_labels.items()
+                        if label_id in assigned and hass.states.get(entity_id) is not None
+                    ]
+                    if not matching_ids:
+                        raise ScheduleError(f"Dem Label {label_id} sind keine aktiven Entitäten zugeordnet")
+                    if len(matching_ids) > 500:
+                        raise ScheduleError("Ein Label darf höchstens 500 aktive Entitäten schalten")
+                    label_actions = target.get("label_actions")
+                    if label_actions is None:
+                        if target["service"] not in ("homeassistant.turn_on", "homeassistant.turn_off"):
+                            raise ScheduleError("Ungültiger Dienst für ein bestehendes Label-Ziel")
+                    else:
+                        for domain, action in label_actions.items():
+                            if action.get("action") == "none":
+                                continue
+                            service_domain, service_name = action["service"].split(".", 1)
+                            if not hass.services.has_service(service_domain, service_name):
+                                raise ScheduleError(f"Home-Assistant-Dienst {action['service']} ist für {domain} nicht registriert")
+                    continue
                 if hass.states.get(target["entity_id"]) is None:
                     raise ScheduleError(f"Zielentität {target['entity_id']} ist in Home Assistant nicht vorhanden")
                 domain, service = target["service"].split(".", 1)
@@ -783,14 +1093,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 raise ScheduleError("Du darfst keine Zeitpläne erstellen")
             if old and not can_use_schedule(connection, old):
                 raise ScheduleError("Du darfst diesen bestehenden Zeitplan nicht bearbeiten")
+            # Saving is not an alternate path for the dedicated toggle permission.
+            state_changed = (
+                item.get("enabled", True) != (old.get("enabled", True) if old else True)
+                or item.get("entity_enabled", {}) != (old.get("entity_enabled", {}) if old else {})
+            )
+            if state_changed and not profile_can(profile, "toggle"):
+                raise ScheduleError("Du darfst den Aktivierungsstatus nicht ändern")
             from homeassistant.util import dt as dt_util
             user = connection.user
             actor = {"id": getattr(user, "id", None), "name": getattr(user, "name", None) or getattr(user, "id", None) or "Unbekannt"}
             changed_at = dt_util.now()
             if old:
-                item["created_by"] = old.get("created_by")
-                item["created_by_name"] = old.get("created_by_name")
-                item["created_at"] = old.get("created_at")
+                # Legacy schedules without creator metadata are re-attributed to
+                # the user explicitly saving them; they cannot run as the system.
+                item["created_by"] = old.get("created_by") or actor["id"]
+                item["created_by_name"] = old.get("created_by_name") or actor["name"]
+                item["created_at"] = old.get("created_at") or changed_at.isoformat()
                 item["updated_by"] = actor["id"]
                 item["updated_by_name"] = actor["name"]
                 item["updated_at"] = changed_at.isoformat()
@@ -927,7 +1246,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def ws_entity_toggle(hass, connection, msg):
         item = next((schedule for schedule in data["schedules"] if schedule.get("id") == msg["schedule_id"]), None)
         profile, _areas, _entity_areas, _floors, _entity_floors = access_context(connection)
-        if item is None or not profile_can(profile, "toggle") or not can_use_schedule(connection, item) or msg["entity_id"] not in [target["entity_id"] for target in item["targets"]]:
+        if (
+            item is None
+            or not profile_can(profile, "toggle")
+            or not can_use_schedule(connection, item)
+            or not _schedule_targets_entity(
+                hass, data["label_cache"], item, msg["entity_id"]
+            )
+        ):
             connection.send_error(msg["id"], "not_authorized", "Zeitplan oder Zielentität nicht gefunden oder keine Berechtigung")
             return
         item.setdefault("entity_enabled", {})[msg["entity_id"]] = msg["enabled"]
@@ -949,16 +1275,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await persist()
         connection.send_result(msg["id"], {"resumed": resumed, "engine_safety": engine.safety_status})
 
-    @websocket_api.websocket_command({vol.Required("type"): "zeitplan/upcoming", vol.Required("days"): int})
+    @websocket_api.websocket_command({
+        vol.Required("type"): "zeitplan/upcoming",
+        vol.Required("days"): vol.All(int, vol.Range(min=1, max=365)),
+    })
     @websocket_api.async_response
     async def ws_upcoming(hass, connection, msg):
         profile, _areas, entity_areas, _floors, entity_floors = access_context(connection)
-        visible = [
-            event for event in upcoming(msg["days"])
-            if any(schedule["id"] == event["schedule_id"] and schedule_is_allowed(
-                schedule, profile, data["access_control"]["entity_groups"], entity_areas, entity_floors
-            ) for schedule in data["schedules"])
-        ]
+        try:
+            visible = get_authorized_upcoming_events(
+                profile, msg["days"], upcoming, data["schedules"],
+                data["access_control"]["entity_groups"], entity_areas, entity_floors,
+            )
+        except PermissionError as err:
+            connection.send_error(msg["id"], "not_authorized", str(err))
+            return
+        except ValueError as err:
+            connection.send_error(msg["id"], "invalid_days", str(err))
+            return
         connection.send_result(msg["id"], visible)
 
     @websocket_api.websocket_command({vol.Required("type"): "zeitplan/entity_global_toggle", vol.Required("entity_id"): str, vol.Required("enabled"): bool})
@@ -1021,6 +1355,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if ident == "easter_sunday":
             connection.send_error(msg["id"], "protected", "Ostersonntag ist die geschützte Berechnungsgrundlage")
             return
+        referencing_schedules = [
+            schedule for schedule in data["schedules"]
+            if schedule.get("repeat_type") == "annual" and schedule.get("season_day_id") == ident
+        ]
+        if referencing_schedules:
+            connection.send_error(
+                msg["id"], "in_use",
+                f"Der saisonale Tag wird von {len(referencing_schedules)} jährlichen Zeitplänen verwendet",
+            )
+            return
         before = len(data["season_days"])
         data["season_days"] = [entry for entry in data["season_days"] if entry["id"] != ident]
         if len(data["season_days"]) == before:
@@ -1029,15 +1373,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await persist()
         engine.reschedule()
         connection.send_result(msg["id"], True)
-    for command in (ws_list, ws_access_list, ws_access_settings_save, ws_access_save, ws_save, ws_delete, ws_exclude_occurrence, ws_include_occurrence, ws_toggle, ws_entity_toggle, ws_upcoming, ws_entity_global_toggle, ws_safety_resume, ws_season_settings_save, ws_season_day_save, ws_season_day_delete, ws_history_settings):
-        websocket_api.async_register_command(hass, command)
+    command_handlers = {
+        handler._ws_command: handler
+        for handler in (
+            ws_list, ws_access_list, ws_access_settings_save, ws_access_save,
+            ws_save, ws_delete, ws_exclude_occurrence, ws_include_occurrence,
+            ws_toggle, ws_entity_toggle, ws_upcoming, ws_entity_global_toggle,
+            ws_safety_resume, ws_season_settings_save, ws_season_day_save,
+            ws_season_day_delete, ws_history_settings,
+        )
+    }
+    data["websocket_handlers"] = command_handlers
+    data["websocket_active"] = False
+    if not domain_data.get("websocket_dispatchers_registered"):
+        _register_websocket_dispatchers(hass, command_handlers)
+        domain_data["websocket_dispatchers_registered"] = True
 
+    # Register every runtime cleanup callback before starting timers or platforms.
+    # ConfigEntry unload callbacks are executed only after async_unload_entry succeeds.
+    unsubscribe_core_config = hass.bus.async_listen(
+        EVENT_CORE_CONFIG_UPDATE, lambda _event: engine.reschedule()
+    )
+    _register_runtime_cleanup(
+        entry, engine, data["unsub_history_prune"], unsubscribe_core_config
+    )
     engine.reschedule()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(engine.stop)
-    entry.async_on_unload(
-        hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, lambda _event: engine.reschedule())
-    )
+    data["websocket_active"] = True
     return True
 
 
@@ -1081,20 +1443,22 @@ def _validate_condition_entities(hass: HomeAssistant, node: dict[str, Any] | Non
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    domain_data = hass.data.get(DOMAIN, {})
+    entry_data = domain_data.get(entry.entry_id)
+    if entry_data is not None:
+        # Block WebSocket calls before platform teardown starts. Restore availability
+        # if Home Assistant refuses the unload.
+        entry_data["websocket_active"] = False
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if not unload_ok:
+        if entry_data is not None:
+            entry_data["websocket_active"] = True
         return False
-    domain_data = hass.data.get(DOMAIN, {})
+    # Runtime resources (registry listeners, interval tracker, engine timer and
+    # core-config listener) are released by ConfigEntry unload callbacks. Do not
+    # stop them here as well: that caused duplicate stop/unsubscribe calls.
     data = domain_data.pop(entry.entry_id, None)
-    if data and data.get("unsub_history_prune"):
-        data["unsub_history_prune"]()
-    if data and data.get("engine"):
-        data["engine"].stop()
-    active_entries = [
-        key for key in domain_data
-        if key not in ("frontend_registered", "frontend_module_registered")
-    ]
-    if not active_entries and domain_data.get("frontend_module_registered"):
-        remove_extra_js_url(hass, CARD_RESOURCE_URL)
-        domain_data["frontend_module_registered"] = False
+    # Keep the frontend module registered for this Home Assistant runtime.
+    # Its custom elements remain defined in already-open browser documents after
+    # a ConfigEntry unload, and the same module URL serves newly opened dashboards.
     return True
