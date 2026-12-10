@@ -222,5 +222,35 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(str(due.tzinfo), "Europe/Berlin")
 
 
+
+    def test_weekly_occurrences_keep_window_configuration_on_each_recurrence(self):
+        schedule = self.schedule(
+            start_date="2027-03-01", weekdays=[0, 2, 4], interval_weeks=1,
+            window={"mode": "until", "end_time_type": "fixed", "end_time": "06:00", "targets": [{"entity_id": "cover.kueche", "service": "cover.close_cover"}]},
+        )
+        monday = self.engine.due_for_day(schedule, date(2027, 3, 1))
+        wednesday = self.engine.due_for_day(schedule, date(2027, 3, 3))
+        tuesday = self.engine.due_for_day(schedule, date(2027, 3, 2))
+        self.assertIsNotNone(monday)
+        self.assertIsNotNone(wednesday)
+        self.assertIsNone(tuesday)
+        self.assertEqual(schedule["window"]["end_time"], "06:00")
+
+    def test_dst_start_occurrence_with_window_still_skips_nonexistent_start_time(self):
+        schedule = self.schedule(
+            start_date="2027-03-01", weekdays=[6], time="02:30",
+            window={"mode": "until", "end_time_type": "fixed", "end_time": "04:00", "targets": [{"entity_id": "cover.kueche", "service": "cover.close_cover"}]},
+        )
+        self.assertIsNone(self.engine.due_for_day(schedule, date(2027, 3, 28)))
+
+    def test_dst_end_occurrence_with_window_uses_first_ambiguous_start_time(self):
+        schedule = self.schedule(
+            start_date="2027-10-01", weekdays=[6], time="02:30",
+            window={"mode": "until", "end_time_type": "fixed", "end_time": "03:30", "targets": [{"entity_id": "cover.kueche", "service": "cover.close_cover"}]},
+        )
+        due = self.engine.due_for_day(schedule, date(2027, 10, 31))
+        self.assertEqual(due.fold, 0)
+        self.assertEqual(due.utcoffset().total_seconds(), 7200)
+
 if __name__ == "__main__":
     unittest.main()
