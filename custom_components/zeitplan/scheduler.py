@@ -17,6 +17,7 @@ from homeassistant.helpers.sun import get_astral_observer
 from homeassistant.util import dt as dt_util
 
 from .model import season_matches
+from .season_days import season_day_date
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -135,6 +136,18 @@ class ScheduleEngine:
             return None
         if repeat_type == "once":
             if day != start:
+                return None
+        elif repeat_type == "annual":
+            season_day_id = schedule.get("season_day_id")
+            season_day = next((item for item in self._season_days() if item.get("id") == season_day_id), None)
+            if season_day is None or day < start:
+                return None
+            try:
+                annual_date = season_day_date(season_day, day.year, self._season_settings())
+            except (ValueError, TypeError, OverflowError):
+                _LOGGER.debug("Annual seasonal day %s could not be calculated for %s", season_day_id, day.year, exc_info=True)
+                return None
+            if day != annual_date:
                 return None
         else:
             if day < start or (end and day > end) or day.weekday() not in weekdays:

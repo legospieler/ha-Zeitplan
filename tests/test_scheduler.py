@@ -102,6 +102,27 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(self.engine.due_for_day(s, date(2026, 12, 7)).hour, 7)
         self.assertIsNone(self.engine.due_for_day(s, date(2026, 12, 6)))
 
+    def test_annual_seasonal_day_occurs_each_year(self):
+        season_day = {
+            "id": "easter_monday", "name": "Ostermontag",
+            "kind": "easter_offset", "offset": 1, "calendar": "christian",
+        }
+        self.engine._season_days = lambda: [season_day]
+        schedule = self.schedule(
+            repeat_type="annual", season_day_id="easter_monday",
+            start_date="2026-04-06", weekdays=[], interval_weeks=1,
+        )
+        self.assertIsNotNone(self.engine.due_for_day(schedule, date(2026, 4, 6)))
+        self.assertIsNotNone(self.engine.due_for_day(schedule, date(2027, 3, 29)))
+        self.assertIsNone(self.engine.due_for_day(schedule, date(2027, 4, 5)))
+
+    def test_annual_schedule_does_not_run_when_season_day_is_unavailable(self):
+        schedule = self.schedule(
+            repeat_type="annual", season_day_id="disabled_day",
+            start_date="2026-01-01", weekdays=[], interval_weeks=1,
+        )
+        self.assertIsNone(self.engine.due_for_day(schedule, date(2026, 12, 25)))
+
     def test_two_week_anchor(self):
         s = self.schedule(start_date="2026-12-07", interval_weeks=2)
         self.assertIsNotNone(self.engine.due_for_day(s, date(2026, 12, 7)))
