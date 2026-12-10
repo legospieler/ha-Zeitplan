@@ -357,7 +357,7 @@ class FrontendContractTests(unittest.TestCase):
 
 
     def test_entity_picker_filters_individual_entities_by_home_assistant_labels(self):
-        picker = self.source.split("  openTargetPicker(row) {", 1)[1].split(
+        picker = self.source.split("  openTargetPicker(row){", 1)[1].split(
             "  targetEditor(t)", 1
         )[0]
         self.assertIn('id="picker-label"', picker)
