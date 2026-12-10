@@ -399,6 +399,16 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("filter_area:defaults.area||'*'", self.source)
 
 
+    def test_role_entity_scopes_are_hidden_when_individual_actions_are_disabled(self):
+        self.assertIn('id="role-entity-scope"', self.source)
+        self.assertIn("(role.allow_entity_targets===false?'hidden':'')", self.source)
+        self.assertIn("dialog.querySelector('#role-entity-scope').hidden=!event.currentTarget.checked", self.source)
+        self.assertIn("groups:allowEntityTargets?this.selectedChecks('role-groups'):(role.groups||[])", self.source)
+        self.assertIn("floors:allowEntityTargets?this.selectedChecks('role-floors'):(role.floors||[])", self.source)
+        self.assertIn("areas:allowEntityTargets?this.selectedChecks('role-areas'):(role.areas||[])", self.source)
+        self.assertIn("types:allowEntityTargets?this.selectedChecks('role-types'):(role.types||[])", self.source)
+
+
 if __name__ == "__main__":
     unittest.main()
 
