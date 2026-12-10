@@ -8,7 +8,8 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers import area_registry, device_registry, entity_registry, floor_registry, label_registry
@@ -20,6 +21,7 @@ from homeassistant.components.http import StaticPathConfig
 from .const import DOMAIN, STORAGE_KEY, STORAGE_VERSION
 from .history import normalize_history_retention_days, prune_history_entries
 from .access_control import (empty_access_control, normalize_access_control, profile_for, profile_can, entity_is_allowed, schedule_is_allowed, condition_entity_ids, is_admin)
+from .security import async_execute_as_creator, get_authorized_upcoming_events
 from .model import ScheduleError, async_condition_matches, async_condition_report, condition_matches, resolve_label_target_action, season_matches, validate_schedule
 from .scheduler import ScheduleEngine
 from .season_days import (DEFAULT_GERMAN_SEASON_DAYS, DEFAULT_ISLAMIC_SEASON_DAYS, normalize_season_days, normalize_season_settings, season_day_date, validate_season_day)
@@ -558,9 +560,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             service_data = dict(target.get("service_data", {}))
             service_data["entity_id"] = entity_id
             try:
-                if not hass.services.has_service(domain, service):
-                    raise RuntimeError(f"Dienst {domain}.{service} ist nicht mehr registriert")
-                await hass.services.async_call(domain, service, service_data, blocking=True)
+                executed, denial_reason = await async_execute_as_creator(
+                    hass, schedule, entity_id, domain, service, service_data, Context, POLICY_CONTROL
+                )
+                if not executed:
+                    log(schedule, "skipped", f"Aktion {index}: {denial_reason}", due, entity_id=entity_id, label_id=target.get("label_id"))
+                    await persist()
+                    continue
                 ran += 1
                 log(schedule, "executed", f"Aktion {index}: {entity_id}: {domain}.{service} ({target.get('value_label', '')})", due, entity_id=entity_id, label_id=target.get("label_id"))
                 await persist()
@@ -1099,9 +1105,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             actor = {"id": getattr(user, "id", None), "name": getattr(user, "name", None) or getattr(user, "id", None) or "Unbekannt"}
             changed_at = dt_util.now()
             if old:
-                item["created_by"] = old.get("created_by")
-                item["created_by_name"] = old.get("created_by_name")
-                item["created_at"] = old.get("created_at")
+                # Legacy schedules without creator metadata are re-attributed to
+                # the user explicitly saving them; they cannot run as the system.
+                item["created_by"] = old.get("created_by") or actor["id"]
+                item["created_by_name"] = old.get("created_by_name") or actor["name"]
+                item["created_at"] = old.get("created_at") or changed_at.isoformat()
                 item["updated_by"] = actor["id"]
                 item["updated_by_name"] = actor["name"]
                 item["updated_at"] = changed_at.isoformat()
@@ -1269,20 +1277,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     @websocket_api.websocket_command({
         vol.Required("type"): "zeitplan/upcoming",
-        vol.Required("days"): vol.All(int, vol.Range(min=1, max=400)),
+        vol.Required("days"): vol.All(int, vol.Range(min=1, max=365)),
     })
     @websocket_api.async_response
     async def ws_upcoming(hass, connection, msg):
         profile, _areas, entity_areas, _floors, entity_floors = access_context(connection)
-        if profile is None or not profile_can(profile, "view"):
-            connection.send_error(msg["id"], "not_authorized", "Du darfst Zeitpläne nicht anzeigen")
+        try:
+            visible = get_authorized_upcoming_events(
+                profile, msg["days"], upcoming, data["schedules"],
+                data["access_control"]["entity_groups"], entity_areas, entity_floors,
+            )
+        except PermissionError as err:
+            connection.send_error(msg["id"], "not_authorized", str(err))
             return
-        visible = [
-            event for event in upcoming(msg["days"])
-            if any(schedule["id"] == event["schedule_id"] and schedule_is_allowed(
-                schedule, profile, data["access_control"]["entity_groups"], entity_areas, entity_floors
-            ) for schedule in data["schedules"])
-        ]
+        except ValueError as err:
+            connection.send_error(msg["id"], "invalid_days", str(err))
+            return
         connection.send_result(msg["id"], visible)
 
     @websocket_api.websocket_command({vol.Required("type"): "zeitplan/entity_global_toggle", vol.Required("entity_id"): str, vol.Required("enabled"): bool})
