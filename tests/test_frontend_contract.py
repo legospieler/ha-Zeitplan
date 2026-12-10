@@ -395,3 +395,12 @@ class FrontendContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_role_configurator_separates_individual_and_label_action_grants(self):
+        self.assertIn("id=\"role-allow-entity-targets\"", self.source)
+        self.assertIn("id=\"role-allow-label-targets\"", self.source)
+        self.assertIn("id=\"role-label-grants\"", self.source)
+        self.assertIn("labels:this.selectedChecks('role-labels')", self.source)
+        self.assertIn("allow_entity_targets:dialog.querySelector('#role-allow-entity-targets').checked", self.source)
+        self.assertIn("allow_label_targets:dialog.querySelector('#role-allow-label-targets').checked", self.source)
