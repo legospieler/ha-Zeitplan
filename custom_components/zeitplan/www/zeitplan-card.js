@@ -495,9 +495,13 @@ class ZeitplanCard extends HTMLElement {
     const actions=(p.canToggle?'<button class="toggle">'+(s.enabled?this.t('schedule.disable'):this.t('schedule.enable'))+'</button>':'')+(p.canEdit?'<button class="edit">Bearbeiten</button>':'')+(p.canCreate?'<button class="copy">Kopieren</button>':'')+(p.canDelete?'<button class="delete danger">Löschen</button>':'');
     const weekdayIndexes=Array.isArray(s.weekdays)?s.weekdays:[];
     const repeatLabel=this.t('schedule.repeat',{count:s.interval_weeks||1});
+    const annualSeasonDay=(this.data?.season_days||[]).find(item=>item.id===s.season_day_id);
+    const annualPreview=(this.data?.season_preview||[]).find(item=>item.id===s.season_day_id);
     const weekdayHtml=s.repeat_type==='once'
       ? '<div class="zp-weekdays zp-once"><span class="zp-once-date">▣ '+esc(s.start_date||this.t('schedule.open_date'))+'</span></div>'
-      : '<div class="zp-weekdays">'+this.weekdayShortLabels().map((day,index)=>'<span class="zp-weekday'+(weekdayIndexes.includes(index)?' active':'')+'">'+day+'</span>').join('')+'</div><span class="zp-repeat-label">'+esc(repeatLabel)+'</span>';
+      : s.repeat_type==='annual'
+        ? '<div class="zp-weekdays zp-once"><span class="zp-once-date">↻ '+esc(annualSeasonDay?.name||s.season_day_id||this.t('schedule.annual'))+'</span></div><span class="zp-repeat-label">'+esc(this.t('schedule.annual'))+(annualPreview?.date?' · '+esc(annualPreview.date):'')+'</span>'
+        : '<div class="zp-weekdays">'+this.weekdayShortLabels().map((day,index)=>'<span class="zp-weekday'+(weekdayIndexes.includes(index)?' active':'')+'">'+day+'</span>').join('')+'</div><span class="zp-repeat-label">'+esc(repeatLabel)+'</span>';
     const validity='Gültig: ab '+(s.start_date||'—')+(s.end_date?' bis '+s.end_date:' · ohne Enddatum');
     const season=s.season;
     const anchorName=id=>(this.data?.season_days||[]).find(day=>day.id===id)?.name||id;
@@ -539,7 +543,8 @@ class ZeitplanCard extends HTMLElement {
     const offset=schedule.time_type==='fixed'?'':' ('+(schedule.offset>0?'+':'')+schedule.offset+' min)';
     const timeLabel=schedule.time_type==='fixed'?schedule.time:sun+(occurrenceTime||(schedule.time_type==='sunrise'?this.t('schedule.sunrise'):this.t('schedule.sunset')))+offset;
     const weekdays=DAYS.filter((day,index)=>(schedule.weekdays||[]).includes(index)).join(', ');
-     const repeatLabel=schedule.repeat_type==='once'?'Einmalig am '+(schedule.start_date||occurrenceDate):weekdays+' · alle '+(schedule.interval_weeks||1)+' Woche(n)';
+     const annualDay=(this.data?.season_days||[]).find(item=>item.id===schedule.season_day_id);
+     const repeatLabel=schedule.repeat_type==='once'?this.t('schedule.once_on',{date:schedule.start_date||occurrenceDate}):schedule.repeat_type==='annual'?this.t('schedule.annual_day',{name:annualDay?.name||schedule.season_day_id||''}):weekdays+' · alle '+(schedule.interval_weeks||1)+' Woche(n)';
     const targets=schedule.targets.map(target=>'<div class="target">'+this.targetValueHtml(target)+'</div>').join('');
     const liveEvent=(this.data?.calendar_events||[]).find(item=>item.schedule_id===schedule.id&&!item.deleted&&(!occurrenceAt||item.at===occurrenceAt));
     const live=liveEvent?.live_condition;
