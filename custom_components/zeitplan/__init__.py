@@ -28,11 +28,12 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[str] = ["switch"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.5.9-beta.4.js"
+CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.5.10-beta.1.js"
 LEGACY_CARD_RESOURCE_URLS = (
     "/zeitplan/zeitplan-card-0.5.6.js",
     "/zeitplan/zeitplan-card-0.5.9.js",
     "/zeitplan/zeitplan-card-0.5.9-beta.3.js",
+    "/zeitplan/zeitplan-card-0.5.9-beta.4.js",
 )
 
 
