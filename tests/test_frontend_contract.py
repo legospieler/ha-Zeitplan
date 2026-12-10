@@ -277,13 +277,18 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("actionArea.hidden=true", label_render)
         self.assertIn("this.renderLabelActions(row)", label_render)
 
-    def test_label_target_overview_displays_label_and_domain_specific_actions(self):
+    def test_label_target_overview_displays_each_domain_action_on_its_own_row(self):
         label_render = self.source.split("targetValueHtml(target)", 1)[1].split(
             "liveConditionHtml(schedule)", 1
         )[0]
         self.assertIn("target.label_actions||{}", label_render)
+        self.assertIn("configured.map(([domain,action])", label_render)
+        self.assertIn('class="used-label-action"', label_render)
+        self.assertIn("esc(domain)", label_render)
         self.assertIn("action?.value_label||action?.service", label_render)
         self.assertIn("Label: '+esc(label?.name||target.label_id)", label_render)
+        self.assertIn("this.t('target.no_action')", label_render)
+        self.assertNotIn(".join(' · ')", label_render)
 
 
 
