@@ -154,6 +154,27 @@ class ScheduleModelTests(unittest.TestCase):
         schedule = model.validate_schedule(s)
         self.assertEqual(len(schedule["targets"]), 2)
 
+    def test_annual_repeat_requires_and_preserves_a_season_day(self):
+        s = self.base()
+        s.update(repeat_type="annual", season_day_id="good_friday")
+        result = model.validate_schedule(s)
+        self.assertEqual(result["repeat_type"], "annual")
+        self.assertEqual(result["season_day_id"], "good_friday")
+        self.assertEqual(result["weekdays"], [])
+        self.assertEqual(result["interval_weeks"], 1)
+
+    def test_annual_repeat_requires_a_season_day_id(self):
+        s = self.base()
+        s["repeat_type"] = "annual"
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_non_annual_repeat_does_not_keep_season_day_reference(self):
+        s = self.base()
+        s.update(repeat_type="once", season_day_id="good_friday")
+        result = model.validate_schedule(s)
+        self.assertNotIn("season_day_id", result)
+
     def test_accepts_long_weekly_interval(self):
         s = self.base(); s["interval_weeks"] = 52
         self.assertEqual(model.validate_schedule(s)["interval_weeks"], 52)
