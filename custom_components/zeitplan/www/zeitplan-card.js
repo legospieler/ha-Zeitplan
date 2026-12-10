@@ -987,7 +987,7 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
         actions.map(action=>'<option value="'+esc(action.service)+'" '+(mode===action.service?'selected':'')+'>'+esc(action.label)+'</option>').join('')+
         '<option value="__custom__" '+(mode==='__custom__'?'selected':'')+'>'+this.t('target.custom_service')+'</option>';
       const serviceData=JSON.stringify(stored.service_data||{});
-      return '<div class="label-domain-action" data-domain="'+esc(domain)+'" data-entity="'+esc(entityId)+'">'+
+      return '<div class="label-domain-action" data-domain="'+esc(domain)+'" data-entity="'+esc(entityId)+'" data-service-data="'+esc(serviceData)+'">'+
         '<label>'+this.t('target.action_for_domain',{domain})+'</label>'+
         '<select class="label-domain-service">'+options+'</select>'+
         '<div class="label-service-data" '+(mode==='__none__'?'hidden':'')+'>'+
@@ -999,6 +999,8 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
     }).join('');
     container.querySelectorAll('.label-domain-action').forEach(panel=>{
       const select=panel.querySelector('.label-domain-service');
+      const actions=this.targetActions(panel.dataset.entity,false);
+      let storedData={};try{storedData=JSON.parse(panel.dataset.serviceData||'{}');}catch(e){}
       const custom=panel.querySelector('.label-custom-fields');
       const data=panel.querySelector('.label-service-data');
       const presetFields=panel.querySelector('.label-preset-fields');
@@ -1017,7 +1019,7 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
           return;
         }
         const field=action?.field;
-        const fieldData=reset?(field?{[field.key]:field.defaultValue}:{}):(stored.service_data||{});
+        const fieldData=reset?(field?{[field.key]:field.defaultValue}:{}):storedData;
         presetFields.innerHTML=field?this.actionFieldHtml(field,fieldData[field.key]??field.defaultValue,'label-value'):'';
         if(field)this.bindActionField(presetFields,field,'label-value');
       };
