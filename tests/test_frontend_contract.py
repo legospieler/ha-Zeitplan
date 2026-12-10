@@ -14,7 +14,7 @@ class FrontendContractTests(unittest.TestCase):
 
     def test_schedule_filters_include_home_assistant_labels(self):
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
-        self.assertIn("this._labelFilter = '*'", self.source)
+        self.assertIn("this._labelFilter=defaults.label||'*'", self.source)
         self.assertIn("['label','_labelFilter']", self.source)
         self.assertIn("entity_labels", integration)
         self.assertIn('"labels": [item for item in labels', integration)
