@@ -46,6 +46,15 @@ class FrontendTranslationResourceTests(unittest.TestCase):
             messages = json.loads((TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8"))
             self.assertFalse(referenced - set(messages), f"Missing {language} keys: {sorted(referenced - set(messages))}")
 
+
+    def test_history_retention_control_uses_display_translation(self):
+        card = (ROOT / "custom_components" / "zeitplan" / "www" / "zeitplan-card.js").read_text(encoding="utf-8")
+        self.assertIn("this.t('ui.retention')", card)
+        german = json.loads((TRANSLATIONS / "de.json").read_text(encoding="utf-8"))
+        english = json.loads((TRANSLATIONS / "en.json").read_text(encoding="utf-8"))
+        self.assertEqual(german["ui.retention"], "Anzeige")
+        self.assertEqual(english["ui.retention"], "Display")
+
     def test_translation_values_are_non_empty_strings(self):
         for language in ("de", "en"):
             with self.subTest(language=language):
