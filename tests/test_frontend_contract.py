@@ -244,5 +244,28 @@ class FrontendContractTests(unittest.TestCase):
         self.assertGreaterEqual(self.source.count("CARD_DESIGN_SYSTEM"), 7)
 
 
+    def test_label_action_editor_uses_typed_fields_and_omits_generic_fallback(self):
+        actions = self.source.split(
+            "  targetActions(entityId, includeGeneric = true) {", 1
+        )[1].split("  actionFieldHtml", 1)[0]
+        label_editor = self.source.split(
+            "  renderLabelActions(row) {", 1
+        )[1].split("  renderTargetRow", 1)[0]
+        save = self.source.split("d.querySelector('#save').onclick", 1)[1].split(
+            "const presenceMode=", 1
+        )[0]
+
+        self.assertIn("return includeGeneric", actions)
+        self.assertIn(": [];", actions)
+        self.assertIn("this.targetActions(entityId,false)", label_editor)
+        self.assertIn("this.actionFieldHtml(field,fieldData[field.key]??field.defaultValue,'label-value')", label_editor)
+        self.assertIn("this.bindActionField(presetFields,field,'label-value')", label_editor)
+        self.assertIn('class="label-custom-json"', label_editor)
+        self.assertNotIn("label-service-json", self.source)
+        self.assertIn("this.actionFieldHtml(field,stored)", self.source)
+        self.assertIn("service_data[preset.field.key]=value", save)
+        self.assertIn("JSON.parse(panel.querySelector('.label-custom-json').value||'{}')", save)
+
+
 if __name__ == "__main__":
     unittest.main()
