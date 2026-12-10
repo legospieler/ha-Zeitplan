@@ -250,12 +250,11 @@
   "season.manage_days": "Manage days",
   "season.no_upcoming_days": "No active seasonal days or no upcoming dates.",
   "season.summary": "{total} active seasonal days in the seasonal calendar · {christian} Christian · {islamic} Islamic · {german} German",
-  "access.roles_title": "Zeitplan – Verwaltung – Rollen und Benutzer",
-  "access.roles_subtitle": "Central role management",
-  "access.role_feature": "Role functionality",
-  "access.enable_role_restrictions": "Enable role-based access restrictions",
+  "access.roles_title": "Zeitplan – Verwaltung – Rights management",
+  "access.roles_subtitle": "Manage roles and users",
+  "access.enable_role_restrictions": "Enable rights management",
   "access.roles_active_help": "Active: Users receive only the permissions granted by their assigned roles.",
-  "access.roles_inactive_help": "Inactive: All users can access all schedules and entities. Role assignments remain saved.",
+  "access.roles_inactive_help": "Inactive: All users have unrestricted access to all schedules and entities. Role assignments remain saved.",
   "access.roles_description": "Roles combine function permissions and target modes. Individual entity actions and label actions are granted separately; users can have multiple roles.",
   "access.no_roles": "No roles created yet.",
   "access.user_overview": "User overview",
@@ -344,7 +343,7 @@
   "access.available_count": "{count} available",
   "access.selected_count": "{count} selected",
   "access.assigned_users": "{count} users",
-  "access.role_feature_save_failed": "Could not change role functionality: {error}",
+  "access.role_feature_save_failed": "Could not change rights management: {error}",
   "access.floor_plural": "Floors",
   "access.area_plural": "Areas",
   "access.count_groups": "{count} groups",
@@ -609,5 +608,6 @@
   "access.deny_label_actions": "No label actions",
   "access.label_grants": "Granted labels",
   "access.label_grants_help": "Only selected labels may be used as targets. Their member entities are not subject to this role's area, floor, group or entity-type restrictions.",
-  "access.label_grants_count": "{count} granted labels"
+  "access.label_grants_count": "{count} granted labels",
+  "access.rights_management": "Rights management"
 }
