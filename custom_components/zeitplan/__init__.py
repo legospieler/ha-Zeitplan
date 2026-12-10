@@ -28,7 +28,7 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[str] = ["switch"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.5.10-beta.12.js"
+CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.5.10-beta.13.js"
 LEGACY_CARD_RESOURCE_URLS = (
     "/zeitplan/zeitplan-card-0.5.6.js",
     "/zeitplan/zeitplan-card-0.5.9.js",
@@ -1041,7 +1041,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def ws_save(hass, connection, msg):
         try:
             item = validate_schedule(msg["schedule"])
-            if item.get("repeat_type") == "annual":
+            if item.get("repeat_type") == "annual" and item.get("annual_mode", "season") == "season":
                 season_day_id = item.get("season_day_id")
                 if not any(entry.get("id") == season_day_id for entry in active_season_days()):
                     raise ScheduleError("Der ausgewählte saisonale Tag ist nicht vorhanden oder im Saisonkalender deaktiviert")

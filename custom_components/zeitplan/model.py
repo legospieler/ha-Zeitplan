@@ -338,13 +338,30 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
     if repeat_type == "weekly" and (not weekdays or any(day not in range(7) for day in weekdays)):
         raise ScheduleError("Mindestens ein gültiger Wochentag ist erforderlich")
     season_day_id = s.get("season_day_id")
+    annual_mode = s.get("annual_mode", "season" if season_day_id else "fixed")
+    annual_date = s.get("annual_date")
     if repeat_type == "annual":
-        if not isinstance(season_day_id, str) or not season_day_id.strip() or len(season_day_id) > 80:
-            raise ScheduleError("Bitte einen saisonalen Tag für die jährliche Wiederholung auswählen")
+        if annual_mode not in ("fixed", "season"):
+            raise ScheduleError("Ungültige jährliche Datumsart")
+        if annual_mode == "season":
+            if not isinstance(season_day_id, str) or not season_day_id.strip() or len(season_day_id) > 80:
+                raise ScheduleError("Bitte einen saisonalen Tag für die jährliche Wiederholung auswählen")
+            annual_date = None
+        else:
+            if not isinstance(annual_date, str) or len(annual_date) != 5 or annual_date[2] != "-":
+                raise ScheduleError("Bitte ein gültiges jährliches Datum im Format MM-TT auswählen")
+            try:
+                month, day = (int(part) for part in annual_date.split("-", 1))
+                date(2024, month, day)
+            except (TypeError, ValueError):
+                raise ScheduleError("Bitte ein gültiges jährliches Datum im Format MM-TT auswählen")
+            season_day_id = None
         weekdays = []
         interval = 1
     else:
         season_day_id = None
+        annual_mode = None
+        annual_date = None
     if repeat_type == "once":
         weekdays = []
         interval = 1
@@ -407,9 +424,17 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
     s["entity_enabled"] = {str(k): bool(v) for k, v in (s.get("entity_enabled") or {}).items()}
     s["repeat_type"] = repeat_type
     if repeat_type == "annual":
-        s["season_day_id"] = season_day_id
+        s["annual_mode"] = annual_mode
+        if annual_mode == "season":
+            s["season_day_id"] = season_day_id
+            s.pop("annual_date", None)
+        else:
+            s["annual_date"] = annual_date
+            s.pop("season_day_id", None)
     else:
         s.pop("season_day_id", None)
+        s.pop("annual_mode", None)
+        s.pop("annual_date", None)
     s["interval_weeks"] = interval
     s["weekdays"] = sorted(set(weekdays))
     s["offset"] = offset if time_type != "fixed" else 0

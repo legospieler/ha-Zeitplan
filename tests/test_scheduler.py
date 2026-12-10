@@ -123,6 +123,25 @@ class SchedulerTests(unittest.TestCase):
         )
         self.assertIsNone(self.engine.due_for_day(schedule, date(2026, 12, 25)))
 
+    def test_annual_fixed_date_occurs_every_year(self):
+        schedule = self.schedule(
+            repeat_type="annual", annual_mode="fixed", annual_date="12-24",
+            start_date="2026-12-24", weekdays=[], interval_weeks=1,
+        )
+        self.assertIsNotNone(self.engine.due_for_day(schedule, date(2026, 12, 24)))
+        self.assertIsNotNone(self.engine.due_for_day(schedule, date(2027, 12, 24)))
+        self.assertIsNone(self.engine.due_for_day(schedule, date(2027, 12, 25)))
+        self.assertIsNone(self.engine.due_for_day(schedule, date(2026, 12, 23)))
+
+    def test_annual_fixed_february_29_is_skipped_in_non_leap_years(self):
+        schedule = self.schedule(
+            repeat_type="annual", annual_mode="fixed", annual_date="02-29",
+            start_date="2024-02-29", weekdays=[], interval_weeks=1,
+        )
+        self.assertIsNotNone(self.engine.due_for_day(schedule, date(2024, 2, 29)))
+        self.assertIsNone(self.engine.due_for_day(schedule, date(2025, 2, 28)))
+        self.assertIsNotNone(self.engine.due_for_day(schedule, date(2028, 2, 29)))
+
     def test_two_week_anchor(self):
         s = self.schedule(start_date="2026-12-07", interval_weeks=2)
         self.assertIsNotNone(self.engine.due_for_day(s, date(2026, 12, 7)))
