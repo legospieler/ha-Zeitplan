@@ -181,7 +181,8 @@ class FrontendContractTests(unittest.TestCase):
         upcoming = integration.split("async def ws_upcoming", 1)[1].split(
             "async def ws_entity_global_toggle", 1
         )[0]
-        self.assertIn('if profile is None or not profile_can(profile, "view"):', upcoming)
+        self.assertIn("get_authorized_upcoming_events(", upcoming)
+        self.assertIn("except PermissionError", upcoming)
         self.assertIn('"not_authorized"', upcoming)
 
         listing = integration.split("async def ws_list", 1)[1].split(
@@ -221,7 +222,7 @@ class FrontendContractTests(unittest.TestCase):
     def test_upcoming_range_is_bounded_in_websocket_and_engine(self):
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
         scheduler = (JS.parents[1] / "scheduler.py").read_text(encoding="utf-8")
-        self.assertIn('vol.Range(min=1, max=400)', integration)
+        self.assertIn('vol.Range(min=1, max=365)', integration)
         self.assertIn('not 1 <= days <= 400', scheduler)
 
     def test_generic_homeassistant_services_are_allowlisted_server_side(self):
