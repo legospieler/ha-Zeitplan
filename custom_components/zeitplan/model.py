@@ -209,6 +209,50 @@ def _json_safe(value: Any, depth: int = 0) -> bool:
     return False
 
 
+def _validate_window(data: dict[str, Any], schedule: dict[str, Any]) -> dict[str, Any] | None:
+    """Normalize an optional end-action window; absent windows keep legacy point schedules."""
+    if "window" not in data:
+        return None
+    window = data.get("window")
+    if not isinstance(window, dict):
+        raise ScheduleError("Zeitfenster muss ein Objekt sein")
+    mode = window.get("mode")
+    if mode not in ("until", "duration"):
+        raise ScheduleError("Zeitfenster benötigt den Modus 'until' oder 'duration'")
+    end_schedule = dict(schedule)
+    end_schedule.pop("window", None)
+    end_schedule["targets"] = window.get("targets")
+    clean_end_schedule = validate_schedule(end_schedule)
+    if mode == "duration":
+        try:
+            duration = int(window.get("duration_minutes"))
+        except (TypeError, ValueError) as err:
+            raise ScheduleError("Die Laufzeit muss in Minuten angegeben werden") from err
+        if isinstance(window.get("duration_minutes"), bool) or not 1 <= duration <= 10080:
+            raise ScheduleError("Die Laufzeit muss zwischen 1 und 10080 Minuten liegen")
+        return {"mode": "duration", "duration_minutes": duration, "targets": clean_end_schedule["targets"]}
+    end_time_type = window.get("end_time_type", "fixed")
+    if end_time_type not in ALLOWED_TIME_TYPES:
+        raise ScheduleError("Ungültiger Zeittyp für das Ende des Zeitfensters")
+    try:
+        end_offset = int(window.get("end_offset", 0))
+    except (TypeError, ValueError) as err:
+        raise ScheduleError("Die Zeitverschiebung am Ende ist ungültig") from err
+    if end_offset < -120 or end_offset > 120 or end_offset % 5:
+        raise ScheduleError("Die Zeitverschiebung am Ende muss zwischen -120 und +120 Minuten in 5-Minuten-Schritten liegen")
+    if end_time_type == "fixed":
+        try:
+            end_clock = time.fromisoformat(window.get("end_time", ""))
+            if end_clock.tzinfo is not None:
+                raise ValueError("Timezone not allowed in local wall time")
+        except (TypeError, ValueError) as err:
+            raise ScheduleError("Ungültige Enduhrzeit") from err
+        end_time = end_clock.isoformat(timespec="minutes")
+        end_offset = 0
+    else:
+        end_time = None
+    return {"mode": "until", "end_time_type": end_time_type, "end_time": end_time, "end_offset": end_offset, "targets": clean_end_schedule["targets"]}
+
 def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ScheduleError("Zeitplan muss ein Objekt sein")
@@ -416,6 +460,10 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
             "end_offset_days": end_offset,
             "invert": bool(season.get("invert", False)),
         }
+
+    clean_window = _validate_window(s, s)
+    if clean_window is not None:
+        s["window"] = clean_window
 
     _validate_condition(s.get("condition"))
     _validate_zone_entity_reuse(s.get("condition"))
