@@ -131,6 +131,14 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("!groupId?(!(this.data?.groups||[]).length||(entityGroups[id]||[]).length>0)", self.source)
         self.assertIn("groupId==='__none__'", self.source)
 
+    def test_execution_log_error_and_conflict_statuses_are_red(self):
+        self.assertIn('class="history-status', self.source)
+        self.assertIn("['error','conflict'].includes(h.status)?'is-critical':''", self.source)
+        self.assertIn(".history-status.is-critical{color:var(--error-color)", self.source)
+
+    def test_execution_log_card_has_a_bounded_scroll_area(self):
+        self.assertIn(".history-section{max-height:520px;overflow-y:auto", self.source)
+
     def test_history_is_independent_and_has_retention_and_actor_fields(self):
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
         self.assertIn('"history_retention_days": data["history_retention_days"]', integration)
