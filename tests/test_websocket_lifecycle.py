@@ -63,10 +63,10 @@ class WebsocketLifecycleTests(unittest.TestCase):
         self.hass = SimpleNamespace(data={"zeitplan": {}})
         self.schema = {"type": "zeitplan/list"}
 
-    def make_handler(self, calls, label, schema=None):
+    def make_handler(self, calls, label, schema=None, command=None):
         def handler(_hass, _connection, _msg):
             calls.append(label)
-        handler._ws_command = self.schema["type"]
+        handler._ws_command = self.schema["type"] if command is None else command
         handler._ws_schema = self.schema if schema is None else schema
         return handler
 
@@ -117,7 +117,7 @@ class WebsocketLifecycleTests(unittest.TestCase):
         calls = []
         command = "zeitplan/upcoming"
         schema = {"type": command, "days": int}
-        handler = self.make_handler(calls, "schema-based", schema=schema)
+        handler = self.make_handler(calls, "schema-based", schema=schema, command=command)
 
         self.register_dispatchers(self.hass, {command: handler})
 
