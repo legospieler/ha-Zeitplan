@@ -650,6 +650,7 @@ class ZeitplanCard extends HTMLElement {
     const updateRepeat=()=>{const repeat=d.querySelector('[name="repeat"]:checked')?.value||'weekly';const once=repeat==='once',annual=repeat==='annual',weekly=repeat==='weekly';d.querySelector('#customDays').hidden=!weekly;d.querySelector('#intervalWeeksField').hidden=!weekly;d.querySelector('#onceDateField').hidden=!once;d.querySelector('#annualSeasonField').hidden=!annual;d.querySelector('#recurringValidityFields').hidden=!weekly;};
     d.querySelectorAll('[name="repeat"]').forEach(input=>input.onchange=updateRepeat);updateRepeat();
     d.querySelector('#onceSeasonDay').onchange=()=>{const selected=d.querySelector('#onceSeasonDay').value;if(selected)d.querySelector('#onceDate').value=selected;};
+    d.querySelector('#onceDate').onchange=()=>{const source=d.querySelector('#onceSeasonDay');if(source.value!==d.querySelector('#onceDate').value)source.value='';};
     const existingCalendar=this.findCalendarCondition(s.condition);
     const existingVacation=this.findConditionType(s.condition,'vacation');
     const existingBinary=this.findConditionType(s.condition,'binary');
