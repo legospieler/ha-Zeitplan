@@ -595,5 +595,10 @@
   "target.label_actions": "Type-specific label actions",
   "validation.custom_service_required": "Enter a service for type {domain}.",
   "validation.service_data_json": "The service parameters for {domain} are not valid JSON.",
-  "validation.service_data_object": "The service parameters for {domain} must be a JSON object."
+  "validation.service_data_object": "The service parameters for {domain} must be a JSON object.",
+  "filter.title": "Filters",
+  "filter.configuration": "Filter defaults",
+  "filter.allow_changes": "Allow changing filters on the card",
+  "filter.no_group": "No group",
+  "filter.all_groups": "All groups"
 }

@@ -595,5 +595,10 @@
   "target.label_actions": "Typabhängige Label-Aktionen",
   "validation.custom_service_required": "Bitte einen Dienst für den Typ {domain} angeben.",
   "validation.service_data_json": "Die Dienstparameter für {domain} enthalten kein gültiges JSON.",
-  "validation.service_data_object": "Die Dienstparameter für {domain} müssen ein JSON-Objekt sein."
+  "validation.service_data_object": "Die Dienstparameter für {domain} müssen ein JSON-Objekt sein.",
+  "filter.title": "Filter",
+  "filter.configuration": "Filtervorgaben",
+  "filter.allow_changes": "Filter auf der Karte ändern dürfen",
+  "filter.no_group": "Ohne Gruppe",
+  "filter.all_groups": "Alle Gruppen"
 }

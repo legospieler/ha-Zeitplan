@@ -14,7 +14,7 @@ class FrontendContractTests(unittest.TestCase):
 
     def test_schedule_filters_include_home_assistant_labels(self):
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
-        self.assertIn("this._labelFilter = '*'", self.source)
+        self.assertIn("this._labelFilter=defaults.label||'*'", self.source)
         self.assertIn("['label','_labelFilter']", self.source)
         self.assertIn("entity_labels", integration)
         self.assertIn('"labels": [item for item in labels', integration)
@@ -354,6 +354,40 @@ class FrontendContractTests(unittest.TestCase):
         )[0]
         self.assertIn("await refreshAllZeitplanCards()", save)
         self.assertNotIn("await this.refresh()", save)
+
+
+    def test_entity_picker_filters_individual_entities_by_home_assistant_labels(self):
+        picker = self.source.split("  openTargetPicker(row){", 1)[1].split(
+            "  targetEditor(t)", 1
+        )[0]
+        self.assertIn('id="picker-label"', picker)
+        self.assertIn("const entityLabels=this.data?.entity_labels||{}", picker)
+        self.assertIn("labelMatches(id)", picker)
+        self.assertIn("label.addEventListener('change',applyFilters)", picker)
+
+    def test_used_entities_card_can_filter_by_assigned_labels(self):
+        card = self.source.split("class ZeitplanEntitiesCard", 1)[1].split(
+            "if(!customElements.get('zeitplan-entities-card'))", 1
+        )[0]
+        self.assertIn('id="used-label"', card)
+        self.assertIn("this._usedLabelFilter", card)
+        self.assertIn("labels.includes(labelFilter)", card)
+        self.assertIn("['used-label','_usedLabelFilter']", card)
+
+    def test_calendar_and_schedules_filters_are_collapsible_and_configurable(self):
+        self.assertIn('<details class="filter-disclosure">', self.source)
+        self.assertIn("const defaults=this.config.default_filters||{}", self.source)
+        self.assertIn("this._filterChangesAllowed=this.config.allow_filter_changes!==false", self.source)
+        self.assertIn("disabled=locked?' disabled':''", self.source)
+        self.assertIn("config.default_filters={entity:value.filter_entity||'*'", self.source)
+        self.assertIn("config.allow_filter_changes=value.allow_filter_changes!==false", self.source)
+
+    def test_card_editor_exposes_filter_defaults_for_calendar_schedules_and_entities_cards(self):
+        self.assertIn("configType.includes('zeitplan-calendar-card')", self.source)
+        self.assertIn("configType.includes('zeitplan-schedules-card')", self.source)
+        self.assertIn("configType.includes('zeitplan-entities-card')", self.source)
+        self.assertIn("form.schema.push({type:'expandable'", self.source)
+        self.assertIn("name:'filter_label'", self.source)
 
 
 if __name__ == "__main__":
