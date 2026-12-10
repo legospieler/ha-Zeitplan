@@ -378,7 +378,7 @@
   "ui.no_preview": "No upcoming occurrence in the preview",
   "ui.targets": "{count} target(s)",
   "ui.no_events": "No events have been logged yet.",
-  "ui.retention": "Retention period",
+  "ui.retention": "Display",
   "ui.unlimited": "Unlimited",
   "ui.no_occurrences": "No occurrences",
   "ui.created": "Created",
