@@ -284,6 +284,7 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("target.label_actions||{}", label_render)
         self.assertIn("configured.map(([domain,action])", label_render)
         self.assertIn('class="used-label-action"', label_render)
+        self.assertIn(":host .used-label-actions{display:grid;gap:4px", self.source)
         self.assertIn("esc(domain)", label_render)
         self.assertIn("action?.value_label||action?.service", label_render)
         self.assertIn("Label: '+esc(label?.name||target.label_id)", label_render)
