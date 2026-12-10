@@ -440,6 +440,16 @@ class TestSeasonDayCatalogue(unittest.TestCase):
         last_sunday_october = {"id":"dst_winter","name":"Winterzeit","kind":"weekday_nth","month":10,"weekday":6,"occurrence":-1}
         self.assertEqual(season_day_date(last_sunday_october, 2027), model.date(2027, 10, 31))
 
+    def test_weekday_before_and_after_date_rules(self):
+        season_day_date = season_days_module.season_day_date
+        before = {"id":"before","name":"Mittwoch vor dem 23.","kind":"weekday_before","month":11,"day":23,"weekday":2}
+        after = {"id":"after","name":"Mittwoch nach dem 23.","kind":"weekday_after","month":11,"day":23,"weekday":2}
+        self.assertEqual(season_day_date(before, 2026), model.date(2026, 11, 18))
+        self.assertEqual(season_day_date(after, 2026), model.date(2026, 11, 25))
+        same_weekday_after = {"id":"same_day_after","name":"Montag nach dem 2.","kind":"weekday_after","month":11,"day":2,"weekday":0}
+        self.assertEqual(season_day_date(same_weekday_after, 2026), model.date(2026, 11, 9))
+        self.assertEqual(season_days_module.validate_season_day(after)["kind"], "weekday_after")
+
     def test_custom_catalogue_anchor_is_used(self):
         normalize_season_days = season_days_module.normalize_season_days
         days = normalize_season_days(None)
