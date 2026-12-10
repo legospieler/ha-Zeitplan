@@ -174,7 +174,8 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn('vol.Required("type"): "zeitplan/history_settings"', integration)
         self.assertIn("ws_season_day_delete, ws_history_settings,", integration)
         self.assertIn("history-retention", self.source)
-        self.assertIn("Aufbewahrungsdauer", self.source)
+        self.assertIn("this.t('ui.retention')", self.source)
+        self.assertNotIn("Aufbewahrungsdauer", self.source)
 
     def test_websocket_read_handlers_enforce_view_permission_and_minimize_denied_data(self):
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
