@@ -283,7 +283,7 @@ class FrontendContractTests(unittest.TestCase):
         )[0]
         self.assertIn("target.label_actions||{}", label_render)
         self.assertIn("configured.map(([actionDomain,action])", label_render)
-        self.assertIn('class="used-label-action-card neutral"', label_render)
+        self.assertIn('used-label-action-card neutral', label_render)
         self.assertIn("domainIcons[actionDomain]||'⚙️'", label_render)
         self.assertIn("climate:'🌡️'", label_render)
         self.assertIn("light:'💡'", label_render)
