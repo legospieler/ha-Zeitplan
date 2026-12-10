@@ -117,6 +117,7 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn('"/zeitplan/zeitplan-card-0.5.6.js"', integration)
         self.assertIn('"/zeitplan/zeitplan-card-0.5.9.js"', integration)
         self.assertIn('"/zeitplan/zeitplan-card-0.5.9-beta.3.js"', integration)
+        self.assertIn('"/zeitplan/zeitplan-card-0.5.9-beta.4.js"', integration)
         self.assertIn("remove_extra_js_url(hass, legacy_url)", integration)
         self.assertIn('if domain_data.get("frontend_module_registered"):', integration)
 
