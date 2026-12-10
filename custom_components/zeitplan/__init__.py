@@ -1027,6 +1027,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def ws_save(hass, connection, msg):
         try:
             item = validate_schedule(msg["schedule"])
+            if item.get("repeat_type") == "annual":
+                season_day_id = item.get("season_day_id")
+                if not any(entry.get("id") == season_day_id for entry in active_season_days()):
+                    raise ScheduleError("Der ausgewählte saisonale Tag ist nicht vorhanden oder im Saisonkalender deaktiviert")
             profile, _areas, entity_areas, _floors, entity_floors = access_context(connection)
             if not schedule_is_allowed(item, profile, data["access_control"]["entity_groups"], entity_areas, entity_floors):
                 raise ScheduleError("Der Zeitplan enthält mindestens eine Entität, für die du keine Berechtigung hast")
@@ -1328,6 +1332,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ident = msg["season_day_id"]
         if ident == "easter_sunday":
             connection.send_error(msg["id"], "protected", "Ostersonntag ist die geschützte Berechnungsgrundlage")
+            return
+        referencing_schedules = [
+            schedule for schedule in data["schedules"]
+            if schedule.get("repeat_type") == "annual" and schedule.get("season_day_id") == ident
+        ]
+        if referencing_schedules:
+            connection.send_error(
+                msg["id"], "in_use",
+                f"Der saisonale Tag wird von {len(referencing_schedules)} jährlichen Zeitplänen verwendet",
+            )
             return
         before = len(data["season_days"])
         data["season_days"] = [entry for entry in data["season_days"] if entry["id"] != ident]
