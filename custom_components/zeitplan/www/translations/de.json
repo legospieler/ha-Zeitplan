@@ -378,7 +378,7 @@
   "ui.no_preview": "Kein kommender Termin in der Vorschau",
   "ui.targets": "{count} Ziel(e)",
   "ui.no_events": "Noch keine Ereignisse protokolliert.",
-  "ui.retention": "Aufbewahrungsdauer",
+  "ui.retention": "Anzeige",
   "ui.unlimited": "Unbegrenzt",
   "ui.no_occurrences": "Keine Termine",
   "ui.created": "Angelegt",

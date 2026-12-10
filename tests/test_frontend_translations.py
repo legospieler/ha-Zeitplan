@@ -14,6 +14,16 @@ class FrontendTranslationResourceTests(unittest.TestCase):
         english = json.loads((TRANSLATIONS / "en.json").read_text(encoding="utf-8"))
         self.assertEqual(set(german), set(english))
 
+
+    def test_execution_log_retention_setting_uses_display_translation(self):
+        card = (ROOT / "custom_components" / "zeitplan" / "www" / "zeitplan-card.js").read_text(encoding="utf-8")
+        self.assertIn("this.t('ui.retention')", card)
+        self.assertNotIn("<label>Aufbewahrungsdauer", card)
+        expected = {"de": "Anzeige", "en": "Display"}
+        for language, label in expected.items():
+            messages = json.loads((TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8"))
+            self.assertEqual(messages["ui.retention"], label)
+
     def test_weekday_after_season_day_is_translated(self):
         card = (ROOT / "custom_components" / "zeitplan" / "www" / "zeitplan-card.js").read_text(encoding="utf-8")
         self.assertIn("season.kind.weekday_after", card)
