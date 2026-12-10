@@ -154,18 +154,41 @@ class ScheduleModelTests(unittest.TestCase):
         schedule = model.validate_schedule(s)
         self.assertEqual(len(schedule["targets"]), 2)
 
-    def test_annual_repeat_requires_and_preserves_a_season_day(self):
+    def test_annual_repeat_preserves_season_day_mode(self):
         s = self.base()
-        s.update(repeat_type="annual", season_day_id="good_friday")
+        s.update(repeat_type="annual", annual_mode="season", season_day_id="good_friday")
         result = model.validate_schedule(s)
         self.assertEqual(result["repeat_type"], "annual")
+        self.assertEqual(result["annual_mode"], "season")
         self.assertEqual(result["season_day_id"], "good_friday")
+        self.assertNotIn("annual_date", result)
         self.assertEqual(result["weekdays"], [])
         self.assertEqual(result["interval_weeks"], 1)
 
-    def test_annual_repeat_requires_a_season_day_id(self):
+    def test_annual_repeat_accepts_fixed_month_and_day(self):
         s = self.base()
-        s["repeat_type"] = "annual"
+        s.update(repeat_type="annual", annual_mode="fixed", annual_date="12-24")
+        result = model.validate_schedule(s)
+        self.assertEqual(result["annual_mode"], "fixed")
+        self.assertEqual(result["annual_date"], "12-24")
+        self.assertNotIn("season_day_id", result)
+
+    def test_annual_fixed_date_rejects_invalid_month_and_day(self):
+        for value in ("13-01", "04-31", "1-01", "abcd-ef"):
+            s = self.base()
+            s.update(repeat_type="annual", annual_mode="fixed", annual_date=value)
+            with self.subTest(value=value), self.assertRaises(model.ScheduleError):
+                model.validate_schedule(s)
+
+    def test_annual_repeat_requires_a_date_for_fixed_mode(self):
+        s = self.base()
+        s.update(repeat_type="annual", annual_mode="fixed")
+        with self.assertRaises(model.ScheduleError):
+            model.validate_schedule(s)
+
+    def test_annual_repeat_requires_a_season_day_id_in_season_mode(self):
+        s = self.base()
+        s.update(repeat_type="annual", annual_mode="season")
         with self.assertRaises(model.ScheduleError):
             model.validate_schedule(s)
 
