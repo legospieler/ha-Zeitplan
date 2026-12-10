@@ -1,4 +1,4 @@
-"""WebSocket handler lifecycle tests."""
+"""WebSocket handler lifecycle and registration behavior tests."""
 from __future__ import annotations
 
 import ast
@@ -15,15 +15,13 @@ class FakeWebsocketAPI:
         self.registered = {}
 
     @staticmethod
-    def websocket_command(schema):
-        def decorate(handler):
-            handler._ws_command = schema["type"]
-            handler._ws_schema = schema
-            return handler
-        return decorate
+    def websocket_command(_schema):
+        raise AssertionError("Dispatcher must not be decorated a second time")
 
     def async_register_command(self, hass, handler):
-        self.registered[handler._ws_command] = handler
+        # Match Home Assistant's registration contract: metadata is read directly
+        # from the handler, and False is a valid schema for type-only commands.
+        self.registered[handler._ws_command] = (handler, handler._ws_schema)
 
 
 class FakeConnection:
@@ -65,11 +63,11 @@ class WebsocketLifecycleTests(unittest.TestCase):
         self.hass = SimpleNamespace(data={"zeitplan": {}})
         self.schema = {"type": "zeitplan/list"}
 
-    def make_handler(self, calls, label):
+    def make_handler(self, calls, label, schema=None, command=None):
         def handler(_hass, _connection, _msg):
             calls.append(label)
-        handler._ws_command = self.schema["type"]
-        handler._ws_schema = self.schema
+        handler._ws_command = self.schema["type"] if command is None else command
+        handler._ws_schema = self.schema if schema is None else schema
         return handler
 
     def test_dispatcher_resolves_current_handler_after_reload(self):
@@ -83,20 +81,57 @@ class WebsocketLifecycleTests(unittest.TestCase):
             "websocket_handlers": {self.schema["type"]: first},
         }
         connection = FakeConnection()
-        self.api.registered[self.schema["type"]](
-            self.hass, connection, {"id": 1}
-        )
+        dispatcher, registered_schema = self.api.registered[self.schema["type"]]
+        self.assertEqual(registered_schema, self.schema)
+        dispatcher(self.hass, connection, {"id": 1})
         self.assertEqual(calls, ["first"])
 
         second = self.make_handler(calls, "reloaded")
         self.hass.data["zeitplan"]["entry-1"]["websocket_handlers"] = {
             self.schema["type"]: second
         }
-        self.api.registered[self.schema["type"]](
-            self.hass, connection, {"id": 2}
-        )
+        dispatcher(self.hass, connection, {"id": 2})
         self.assertEqual(calls, ["first", "reloaded"])
         self.assertEqual(len(self.api.registered), 1)
+
+    def test_type_only_command_registers_false_schema_and_dispatches(self):
+        calls = []
+        command = "zeitplan/list"
+        handler = self.make_handler(calls, "type-only", schema=False)
+
+        self.register_dispatchers(self.hass, {command: handler})
+
+        dispatcher, registered_schema = self.api.registered[command]
+        self.assertIs(registered_schema, False)
+        self.assertIs(dispatcher._ws_schema, False)
+        self.assertEqual(dispatcher._ws_command, command)
+
+        self.hass.data["zeitplan"]["entry-1"] = {
+            "websocket_active": True,
+            "websocket_handlers": {command: handler},
+        }
+        dispatcher(self.hass, FakeConnection(), {"id": 3})
+        self.assertEqual(calls, ["type-only"])
+
+    def test_schema_based_command_keeps_original_schema(self):
+        calls = []
+        command = "zeitplan/upcoming"
+        schema = {"type": command, "days": int}
+        handler = self.make_handler(calls, "schema-based", schema=schema, command=command)
+
+        self.register_dispatchers(self.hass, {command: handler})
+
+        dispatcher, registered_schema = self.api.registered[command]
+        self.assertIs(registered_schema, schema)
+        self.assertIs(dispatcher._ws_schema, schema)
+        self.assertEqual(dispatcher._ws_command, command)
+
+        self.hass.data["zeitplan"]["entry-1"] = {
+            "websocket_active": True,
+            "websocket_handlers": {command: handler},
+        }
+        dispatcher(self.hass, FakeConnection(), {"id": 4, "days": 7})
+        self.assertEqual(calls, ["schema-based"])
 
     def test_dispatcher_rejects_calls_while_entry_is_unloaded(self):
         calls = []
@@ -108,9 +143,8 @@ class WebsocketLifecycleTests(unittest.TestCase):
         }
 
         connection = FakeConnection()
-        self.api.registered[self.schema["type"]](
-            self.hass, connection, {"id": 7}
-        )
+        dispatcher, _schema = self.api.registered[self.schema["type"]]
+        dispatcher(self.hass, connection, {"id": 7})
 
         self.assertEqual(calls, [])
         self.assertEqual(len(connection.errors), 1)
