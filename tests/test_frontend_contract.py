@@ -277,19 +277,21 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("actionArea.hidden=true", label_render)
         self.assertIn("this.renderLabelActions(row)", label_render)
 
-    def test_label_target_overview_displays_each_domain_action_on_its_own_row(self):
+    def test_label_target_overview_renders_separate_icon_cards_per_domain(self):
         label_render = self.source.split("targetValueHtml(target)", 1)[1].split(
             "liveConditionHtml(schedule)", 1
         )[0]
         self.assertIn("target.label_actions||{}", label_render)
-        self.assertIn("configured.map(([domain,action])", label_render)
-        self.assertIn('class="used-label-action"', label_render)
-        self.assertIn(":host .used-label-actions{display:grid;gap:4px", self.source)
-        self.assertIn("esc(domain)", label_render)
-        self.assertIn("action?.value_label||action?.service", label_render)
+        self.assertIn("configured.map(([actionDomain,action])", label_render)
+        self.assertIn('used-label-action-card neutral', label_render)
+        self.assertIn("domainIcons[actionDomain]||'⚙️'", label_render)
+        self.assertIn("climate:'🌡️'", label_render)
+        self.assertIn("light:'💡'", label_render)
+        self.assertIn("class=\"used-label-action-cards\"", label_render)
         self.assertIn("Label: '+esc(label?.name||target.label_id)", label_render)
         self.assertIn("this.t('target.no_action')", label_render)
         self.assertNotIn(".join(' · ')", label_render)
+        self.assertIn(":host .used-label-action-cards{display:grid;gap:5px}", self.source)
 
 
 
