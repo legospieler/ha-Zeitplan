@@ -131,6 +131,17 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("!groupId?(!(this.data?.groups||[]).length||(entityGroups[id]||[]).length>0)", self.source)
         self.assertIn("groupId==='__none__'", self.source)
 
+    def test_execution_log_card_is_scrollable_and_has_safe_entry_limit(self):
+        history_setup = self.source.split("const schedules=this.data?.schedules||[], historyEntries=", 1)[1].split(
+            "const safety=", 1
+        )[0]
+        self.assertIn("Number(this.config?.limit)", history_setup)
+        self.assertIn("?Math.min(requestedHistoryLimit,500):100", history_setup)
+        self.assertIn("historyEntries.slice(-historyLimit).reverse()", history_setup)
+        self.assertIn("history-list", self.source)
+        self.assertIn("max-height:520px;overflow-y:auto", self.source)
+        self.assertIn("historyLimitInfo", self.source)
+
     def test_history_is_independent_and_has_retention_and_actor_fields(self):
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
         self.assertIn('"history_retention_days": data["history_retention_days"]', integration)
