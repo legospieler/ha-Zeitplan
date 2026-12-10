@@ -1027,7 +1027,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def ws_save(hass, connection, msg):
         try:
             item = validate_schedule(msg["schedule"])
-            if item.get("repeat_type") == "annual":
+            if item.get("repeat_type") == "annual" and item.get("annual_mode", "season") == "season":
                 season_day_id = item.get("season_day_id")
                 if not any(entry.get("id") == season_day_id for entry in active_season_days()):
                     raise ScheduleError("Der ausgewählte saisonale Tag ist nicht vorhanden oder im Saisonkalender deaktiviert")
