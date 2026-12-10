@@ -250,12 +250,11 @@
   "season.manage_days": "Tage verwalten",
   "season.no_upcoming_days": "Keine aktiven saisonalen Tage oder keine kommenden Termine.",
   "season.summary": "{total} aktive saisonale Tage im Saisonkalender · {christian} christlich · {islamic} islamisch · {german} deutsch",
-  "access.roles_title": "Zeitplan – Verwaltung – Rollen und Benutzer",
-  "access.roles_subtitle": "Zentrale Rollenverwaltung",
-  "access.role_feature": "Rollenfunktion",
-  "access.enable_role_restrictions": "Rollenbasierte Zugriffsbeschränkung aktivieren",
+  "access.roles_title": "Zeitplan – Verwaltung – Rechteverwaltung",
+  "access.roles_subtitle": "Rollen und Benutzer verwalten",
+  "access.enable_role_restrictions": "Rechteverwaltung aktivieren",
   "access.roles_active_help": "Aktiv: Benutzer erhalten ausschließlich die Rechte ihrer zugewiesenen Rollen.",
-  "access.roles_inactive_help": "Inaktiv: Alle Benutzer erhalten Zugriff auf alle Zeitpläne und Entitäten. Rollenzuweisungen bleiben gespeichert.",
+  "access.roles_inactive_help": "Inaktiv: Alle Benutzer haben uneingeschränkten Zugriff auf alle Zeitpläne und Entitäten. Rollenzuweisungen bleiben gespeichert.",
   "access.roles_description": "Rollen bündeln Funktionsrechte und Zielarten. Einzelaktionen und Label-Aktionen werden getrennt freigegeben; Benutzer können mehrere Rollen erhalten.",
   "access.no_roles": "Noch keine Rollen angelegt.",
   "access.user_overview": "Benutzerübersicht",
@@ -344,7 +343,7 @@
   "access.available_count": "{count} verfügbar",
   "access.selected_count": "{count} ausgewählt",
   "access.assigned_users": "{count} Benutzer",
-  "access.role_feature_save_failed": "Rollenfunktion konnte nicht geändert werden: {error}",
+  "access.role_feature_save_failed": "Rechteverwaltung konnte nicht geändert werden: {error}",
   "access.floor_plural": "Etagen",
   "access.area_plural": "Bereiche",
   "access.count_groups": "{count} Gruppen",
@@ -609,5 +608,6 @@
   "access.deny_label_actions": "Keine Label-Aktionen",
   "access.label_grants": "Freigegebene Labels",
   "access.label_grants_help": "Nur ausgewählte Labels dürfen als Ziel verwendet werden. Die enthaltenen Entitäten unterliegen dabei keinen Bereichs-, Etagen-, Gruppen- oder Typbeschränkungen dieser Rolle.",
-  "access.label_grants_count": "{count} freigegebene Labels"
+  "access.label_grants_count": "{count} freigegebene Labels",
+  "access.rights_management": "Rechteverwaltung"
 }
