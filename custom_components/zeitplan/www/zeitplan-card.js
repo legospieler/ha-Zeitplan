@@ -3,6 +3,15 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 const CARD_HOST_SELECTOR = ':is(zeitplan-roles-card,zeitplan-groups-card,zeitplan-season-card,zeitplan-entities-card,zeitplan-calendar-card,zeitplan-schedules-card,zeitplan-history-card)';
 
+// Track live card instances directly; Lovelace cards can live inside nested shadow roots.
+const CARD_INSTANCES = new Set();
+async function refreshAllZeitplanCards() {
+  const cards = [...CARD_INSTANCES].filter(card =>
+    card.isConnected && card._hass && typeof card.refresh === 'function'
+  );
+  await Promise.allSettled(cards.map(card => card.refresh()));
+}
+
 const CARD_SUPPORTED_LOCALES = new Set(['de', 'en']);
 const CARD_TRANSLATION_CACHE = new Map();
 const CARD_MISSING_TRANSLATION_KEYS = new Set();
@@ -138,8 +147,8 @@ class ZeitplanCard extends HTMLElement {
     if (!this._loaded) { this._loaded = true; this._liveSignature = this.liveConditionSignature(); this.refresh(); }
     else { const signature = this.liveConditionSignature(); if (signature !== this._liveSignature) { this._liveSignature = signature; this.refresh(); } }
   }
-  connectedCallback() { if (!this._liveRefreshTimer) this._liveRefreshTimer = setInterval(() => { if (this._loaded && this._hass) this.refresh(); }, 60000); }
-  disconnectedCallback() { if (this._liveRefreshTimer) clearInterval(this._liveRefreshTimer); this._liveRefreshTimer = null; }
+  connectedCallback() { CARD_INSTANCES.add(this); if (!this._liveRefreshTimer) this._liveRefreshTimer = setInterval(() => { if (this._loaded && this._hass) this.refresh(); }, 60000); }
+  disconnectedCallback() { CARD_INSTANCES.delete(this); if (this._liveRefreshTimer) clearInterval(this._liveRefreshTimer); this._liveRefreshTimer = null; }
   liveConditionSignature() {
     if (!this._hass) return '';
     const ids = new Set(['switch.zeitplan_urlaub', 'zone.home']);
@@ -859,7 +868,7 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
         season={enabled:true,start_anchor:startAnchor,start_date:startAnchor==='fixed'?startDateValue:null,start_offset_days:startAnchor==='fixed'?0:Number(d.querySelector('#seasonStartOffset').value||0),end_anchor:endAnchor,end_date:endAnchor==='fixed'?endDateValue:null,end_offset_days:endAnchor==='fixed'?0:Number(d.querySelector('#seasonEndOffset').value||0),invert:d.querySelector('#seasonInvert').checked};
       }
       const firstLabel=(this.data?.labels||[]).find(item=>item.label_id===targets[0]?.label_id);const item={...s,name:d.querySelector('#name').value.trim()||(targets[0]?.label_id?(firstLabel?.name||targets[0].label_id):this.stateName(targets[0]?.entity_id)),targets,time_type:d.querySelector('#type').value,time:d.querySelector('#time').value,offset:Number(d.querySelector('#offset').value||0),repeat_type:repeat==='once'?'once':'weekly',interval_weeks:repeat==='once'?1:Number(d.querySelector('#intervalWeeks').value||1),weekdays,start_date:startDate,end_date:repeat==='once'?null:(d.querySelector('#end').value||null),condition,season};
-      await this.ws({type:'zeitplan/save',schedule:item});d.close();await this.refresh();
+      await this.ws({type:'zeitplan/save',schedule:item});d.close();await refreshAllZeitplanCards();
     }catch(e){alert(this.t('error.save_failed',{error:e.message}));}};
     if(!d.open)d.showModal();
   }
@@ -1210,8 +1219,8 @@ class ZeitplanAccessCard extends HTMLElement {
     if(locale!==this._translationLocale){this._translationLocale=locale;this._translationsReady=false;this.loadTranslations(locale);}
     if(!this._loaded){this._loaded=true;this.refresh();}
   }
-  connectedCallback(){if(!this._accessRefreshTimer)this._accessRefreshTimer=setInterval(()=>{if(this._loaded&&this._hass)this.refresh();},60000);}
-  disconnectedCallback(){if(this._accessRefreshTimer)clearInterval(this._accessRefreshTimer);this._accessRefreshTimer=null;}
+  connectedCallback(){CARD_INSTANCES.add(this);if(!this._accessRefreshTimer)this._accessRefreshTimer=setInterval(()=>{if(this._loaded&&this._hass)this.refresh();},60000);}
+  disconnectedCallback(){CARD_INSTANCES.delete(this);if(this._accessRefreshTimer)clearInterval(this._accessRefreshTimer);this._accessRefreshTimer=null;}
   async ws(message){return this._hass.callWS(message);}
   async refresh(){
     try{

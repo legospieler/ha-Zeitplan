@@ -287,5 +287,21 @@ class FrontendContractTests(unittest.TestCase):
 
 
 
+    def test_saving_a_schedule_refreshes_every_connected_zeitplan_card(self):
+        self.assertIn("const CARD_INSTANCES = new Set()", self.source)
+        refresh_all = self.source.split("async function refreshAllZeitplanCards()", 1)[1].split(
+            "const CARD_SUPPORTED_LOCALES", 1
+        )[0]
+        self.assertIn("card.isConnected && card._hass", refresh_all)
+        self.assertIn("Promise.allSettled(cards.map(card => card.refresh()))", refresh_all)
+        self.assertIn("CARD_INSTANCES.add(this)", self.source)
+        self.assertIn("CARD_INSTANCES.delete(this)", self.source)
+        save = self.source.split("this.ws({type:'zeitplan/save',schedule:item})", 1)[1].split(
+            "catch(e){alert(this.t('error.save_failed'", 1
+        )[0]
+        self.assertIn("await refreshAllZeitplanCards()", save)
+        self.assertNotIn("await this.refresh()", save)
+
+
 if __name__ == "__main__":
     unittest.main()
