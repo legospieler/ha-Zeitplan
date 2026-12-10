@@ -38,16 +38,20 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn('if cache.get("value") is None:', integration)
         self.assertIn('cache["value"] = None', integration)
 
-    def test_schedule_editor_supports_once_season_date_copy_and_annual_season_recurrence(self):
+    def test_schedule_editor_supports_once_date_copy_and_both_annual_date_modes(self):
         self.assertIn('value="annual"', self.source)
         self.assertIn('id="onceSeasonDay"', self.source)
         self.assertIn('id="annualSeasonDay"', self.source)
+        self.assertIn('id="annualFixedDate"', self.source)
+        self.assertIn('id="annualMode"', self.source)
         self.assertIn("d.querySelector('#onceDate').value=selected", self.source)
-        self.assertIn("repeat_type:repeat,season_day_id:repeat==='annual'?seasonDayId:null", self.source)
-        self.assertIn("season_day_id", self.source)
+        self.assertIn("annual_mode:repeat==='annual'?annualMode:null", self.source)
+        self.assertIn("annual_date:repeat==='annual'&&annualMode==='fixed'?fixedAnnualDate.slice(5):null", self.source)
         model = (JS.parents[1] / "model.py").read_text(encoding="utf-8")
         scheduler = (JS.parents[1] / "scheduler.py").read_text(encoding="utf-8")
         self.assertIn('("weekly", "once", "annual")', model)
+        self.assertIn('annual_mode == "fixed"', model)
+        self.assertIn('date(day.year, month, month_day)', scheduler)
         self.assertIn('season_day_date(season_day, day.year', scheduler)
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
         self.assertIn('for entry in active_season_days()', integration)
