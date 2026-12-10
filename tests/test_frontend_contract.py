@@ -316,6 +316,14 @@ class FrontendContractTests(unittest.TestCase):
 
 
 
+    def test_schedule_name_is_only_suggested_when_name_is_empty(self):
+        update = self.source.split("updateSuggestedScheduleName(){", 1)[1].split(
+            "bindTargets(){", 1
+        )[0]
+        self.assertIn("nameInput.value.trim()", update)
+        self.assertIn("nameInput.dataset.manuallyEdited==='true'", update)
+        self.assertIn("nameInput.value=labelId?", update)
+
     def test_saving_a_schedule_refreshes_every_connected_zeitplan_card(self):
         self.assertIn("const CARD_INSTANCES = new Set()", self.source)
         refresh_all = self.source.split("async function refreshAllZeitplanCards()", 1)[1].split(
