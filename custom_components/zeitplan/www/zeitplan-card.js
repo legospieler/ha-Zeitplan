@@ -1082,7 +1082,8 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
   }
   updateSuggestedScheduleName(){
     const nameInput=this.querySelector('#name');
-    if(!nameInput||nameInput.dataset.manuallyEdited==='true')return;
+    // Preserve a name already assigned to this schedule; only suggest a target name when empty.
+    if(!nameInput||nameInput.dataset.manuallyEdited==='true'||nameInput.value.trim())return;
     const firstTarget=this.querySelector('#targets > .target-edit');
     const entityId=firstTarget?.dataset.entity||'';
     const labelId=firstTarget?.dataset.labelId||'';
