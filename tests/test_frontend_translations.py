@@ -14,6 +14,15 @@ class FrontendTranslationResourceTests(unittest.TestCase):
         english = json.loads((TRANSLATIONS / "en.json").read_text(encoding="utf-8"))
         self.assertEqual(set(german), set(english))
 
+    def test_weekday_after_season_day_is_translated(self):
+        card = (ROOT / "custom_components" / "zeitplan" / "www" / "zeitplan-card.js").read_text(encoding="utf-8")
+        self.assertIn("season.kind.weekday_after", card)
+        self.assertIn("season.weekday_after", card)
+        for language in ("de", "en"):
+            messages = json.loads((TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8"))
+            self.assertTrue(messages["season.kind.weekday_after"])
+            self.assertTrue(messages["season.weekday_after"])
+
     def test_hijri_month_names_remain_unchanged(self):
         card = (ROOT / "custom_components" / "zeitplan" / "www" / "zeitplan-card.js").read_text(encoding="utf-8")
         hijri_months = (

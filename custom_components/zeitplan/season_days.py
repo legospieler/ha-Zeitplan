@@ -103,7 +103,7 @@ def validate_season_day(item: dict[str, Any]) -> dict[str, Any]:
         if month not in range(1, 13) or day not in range(1, 31):
             raise ValueError("Ungültiges islamisches Datum")
         return {"id":ident,"name":name,"kind":kind,"hijri_month":month,"hijri_day":day,"calendar":"islamic"}
-    if kind not in ("easter_offset", "advent_offset", "fixed", "weekday_nth", "weekday_before"):
+    if kind not in ("easter_offset", "advent_offset", "fixed", "weekday_nth", "weekday_before", "weekday_after"):
         raise ValueError("Unbekannte Berechnungsart")
     result: dict[str, Any] = {"id":ident,"name":name,"kind":kind,"calendar":calendar}
     if kind in ("easter_offset", "advent_offset"):
@@ -193,9 +193,11 @@ def season_day_date(item: dict[str, Any], year: int, settings: dict[str, Any] | 
             return last-timedelta(days=(last.weekday()-weekday)%7)
         first=date(year,month,1)
         return first+timedelta(days=(weekday-first.weekday())%7+7*(occ-1))
-    if kind=="weekday_before":
+    if kind in ("weekday_before", "weekday_after"):
         target=date(year,entry["month"],entry["day"])
-        return target-timedelta(days=(target.weekday()-entry["weekday"])%7 or 7)
+        if kind == "weekday_before":
+            return target-timedelta(days=(target.weekday()-entry["weekday"])%7 or 7)
+        return target+timedelta(days=(entry["weekday"]-target.weekday())%7 or 7)
     settings = normalize_season_settings(settings)
     hijri_years = (year - 579, year - 578)
     candidates = [_hijri_to_gregorian(hy, entry["hijri_month"], entry["hijri_day"], settings) for hy in hijri_years]

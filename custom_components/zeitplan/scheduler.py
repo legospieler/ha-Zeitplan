@@ -17,6 +17,7 @@ from homeassistant.helpers.sun import get_astral_observer
 from homeassistant.util import dt as dt_util
 
 from .model import season_matches
+from .season_days import season_day_date
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -136,6 +137,29 @@ class ScheduleEngine:
         if repeat_type == "once":
             if day != start:
                 return None
+        elif repeat_type == "annual":
+            annual_mode = schedule.get("annual_mode", "season" if schedule.get("season_day_id") else "fixed")
+            if day < start:
+                return None
+            if annual_mode == "fixed":
+                try:
+                    month, month_day = (int(part) for part in str(schedule.get("annual_date", "")).split("-", 1))
+                    annual_date = date(day.year, month, month_day)
+                except (TypeError, ValueError):
+                    # A February 29 schedule is skipped in non-leap years.
+                    return None
+            else:
+                season_day_id = schedule.get("season_day_id")
+                season_day = next((item for item in self._season_days() if item.get("id") == season_day_id), None)
+                if season_day is None:
+                    return None
+                try:
+                    annual_date = season_day_date(season_day, day.year, self._season_settings())
+                except (ValueError, TypeError, OverflowError):
+                    _LOGGER.debug("Annual seasonal day %s could not be calculated for %s", season_day_id, day.year, exc_info=True)
+                    return None
+            if day != annual_date:
+                return None
         else:
             if day < start or (end and day > end) or day.weekday() not in weekdays:
                 return None
@@ -174,6 +198,8 @@ class ScheduleEngine:
 
     def occurrences(self, start: datetime, days: int) -> list[tuple[datetime, dict[str, Any]]]:
         """Build upcoming occurrences without mutating schedule state."""
+        if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= 400:
+            raise ValueError("days must be between 1 and 400")
         result: list[tuple[datetime, dict[str, Any]]] = []
         first_day = start.date()
         for schedule in self._schedules():

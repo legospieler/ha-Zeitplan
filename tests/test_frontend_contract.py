@@ -11,6 +11,104 @@ class FrontendContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.source = JS.read_text(encoding="utf-8")
 
+
+    def test_schedule_filters_include_home_assistant_labels(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("this._labelFilter=defaults.label||'*'", self.source)
+        self.assertIn("['label','_labelFilter']", self.source)
+        self.assertIn("entity_labels", integration)
+        self.assertIn('"labels": [', integration)
+        self.assertIn('scope.get("allow_label_targets", False)', integration)
+        self.assertIn('item["label_id"] in scope.get("labels", [])', integration)
+        self.assertIn("label=this._labelFilter||'*'", self.source)
+
+    def test_group_control_can_filter_and_add_entities_by_label(self):
+        self.assertIn('id="group-label"', self.source)
+        self.assertIn("'group-label'", self.source)
+        self.assertIn("(item.labels||[]).includes(label)", self.source)
+        self.assertIn("this.t('access.add_all_filtered')", self.source)
+
+    def test_label_registry_cache_avoids_deprecated_device_mapping_access(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("device_registry.async_entries_for_config_entry", integration)
+        self.assertNotIn("devices.devices.values()", integration)
+        self.assertNotIn("devices.devices.get(", integration)
+        self.assertIn("EVENT_LABEL_REGISTRY_UPDATED", integration)
+        self.assertIn("EVENT_ENTITY_REGISTRY_UPDATED", integration)
+        self.assertIn("EVENT_DEVICE_REGISTRY_UPDATED", integration)
+        self.assertIn("EVENT_AREA_REGISTRY_UPDATED", integration)
+        self.assertIn('if cache.get("value") is None:', integration)
+        self.assertIn('cache["value"] = None', integration)
+
+    def test_schedule_editor_supports_once_date_copy_and_both_annual_date_modes(self):
+        self.assertIn('value="annual"', self.source)
+        self.assertIn('id="onceSeasonDay"', self.source)
+        self.assertIn('id="annualSeasonDay"', self.source)
+        self.assertIn('id="annualFixedDate"', self.source)
+        self.assertIn('id="annualMode"', self.source)
+        self.assertIn("d.querySelector('#onceDate').value=selected", self.source)
+        self.assertIn("annual_mode:repeat==='annual'?annualMode:null", self.source)
+        self.assertIn("annual_date:repeat==='annual'&&annualMode==='fixed'?fixedAnnualDate.slice(5):null", self.source)
+        model = (JS.parents[1] / "model.py").read_text(encoding="utf-8")
+        scheduler = (JS.parents[1] / "scheduler.py").read_text(encoding="utf-8")
+        self.assertIn('("weekly", "once", "annual")', model)
+        self.assertIn('date(2024, month, day)', model)
+        self.assertIn('date(day.year, month, month_day)', scheduler)
+        self.assertIn('season_day_date(season_day, day.year', scheduler)
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('for entry in active_season_days()', integration)
+        self.assertIn('schedule.get("season_day_id") == ident', integration)
+        self.assertIn('"in_use"', integration)
+
+    def test_schedule_editor_supports_label_targets(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('class="target-kind"', self.source)
+        self.assertIn('class="label-pick"', self.source)
+        self.assertIn("row.dataset.labelId", self.source)
+        self.assertIn("label_actions", self.source)
+        self.assertIn("return {label_id,service:'homeassistant.turn_on',service_data:{},label_actions,value_label:this.t('target.label_actions')}", self.source)
+        self.assertIn('target.get("label_id")', integration)
+        self.assertIn("homeassistant.turn_on", integration)
+        self.assertIn("homeassistant.turn_off", integration)
+        self.assertIn("matching_ids", integration)
+        self.assertIn("EVENT_LABEL_REGISTRY_UPDATED", integration)
+
+    def test_label_actions_are_selected_per_entity_domain_with_none_and_custom_service(self):
+        self.assertIn("renderLabelActions(row)", self.source)
+        self.assertIn("target.no_action", self.source)
+        self.assertIn("target.custom_service", self.source)
+        self.assertIn("label_actions[domain]", self.source)
+        self.assertIn("entity_labels", self.source)
+        model = (JS.parents[1] / "model.py").read_text(encoding="utf-8")
+        self.assertIn('clean_target["label_actions"] = clean_label_actions', model)
+        self.assertIn('action.get("action") == "none"', model)
+
+    def test_label_actions_respect_full_access_when_role_restrictions_are_disabled(self):
+        access = (JS.parents[1] / "access_control.py").read_text(encoding="utf-8")
+        self.assertIn('if not roles_enabled:', access)
+        self.assertIn('"unrestricted": True', access)
+        self.assertIn("access_profile?.unrestricted", self.source)
+
+    def test_label_action_history_records_each_entity_and_outcome(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("entity_id=None, label_id=None", integration)
+        self.assertIn('entry["entity_id"] = entity_id', integration)
+        self.assertIn('entry["label_id"] = label_id', integration)
+        self.assertIn('entity_ids.add(entity_id)', integration)
+        for status in ('"executed"', '"skipped"', '"error"'):
+            self.assertIn(status, integration)
+        self.assertIn('label_id=target.get("label_id")', integration)
+
+    def test_label_targets_require_explicit_role_label_grants(self):
+        access = (JS.parents[1] / "access_control.py").read_text(encoding="utf-8")
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        save = integration.split('async def ws_save', 1)[1].split('async def ws_delete', 1)[0]
+        self.assertIn('target.get("label_id")', access)
+        self.assertIn('scope.get("allow_label_targets", False)', access)
+        self.assertIn('label_id in scope.get("labels", [])', access)
+        self.assertNotIn("not is_admin(connection)", save)
+        self.assertIn("höchstens 500 aktive Entitäten", integration)
+
     def test_all_seven_lovelace_cards_are_registered(self):
         expected = {
             "zeitplan-roles-card", "zeitplan-groups-card", "zeitplan-season-card",
@@ -32,15 +130,22 @@ class FrontendContractTests(unittest.TestCase):
         manifest = (JS.parents[1] / "manifest.json").read_text(encoding="utf-8")
         version = re.search(r'"version":\s*"([^"]+)"', manifest).group(1)
         self.assertIn(f'CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-{version}.js"', integration)
-        self.assertIn("remove_extra_js_url(hass, CARD_RESOURCE_URL)", integration)
+        self.assertIn("_register_frontend_module(hass, domain_data)", integration)
+        unload = integration.split("async def async_unload_entry", 1)[1]
+        self.assertNotIn("remove_extra_js_url(hass, CARD_RESOURCE_URL)", unload)
+        self.assertIn('domain_data["frontend_module_registered"] = True', integration)
 
-    def test_legacy_frontend_resource_is_removed_before_current_resource_is_added(self):
+    def test_legacy_frontend_resources_are_removed_before_current_resource_is_added(self):
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
         cleanup = integration.index("for legacy_url in LEGACY_CARD_RESOURCE_URLS:")
-        registration = integration.index("add_extra_js_url(hass, card_url)")
+        registration = integration.index("add_extra_js_url(hass, CARD_RESOURCE_URL)")
         self.assertLess(cleanup, registration)
-        self.assertIn('LEGACY_CARD_RESOURCE_URLS = ("/zeitplan/zeitplan-card-0.5.6.js",)', integration)
+        self.assertIn('"/zeitplan/zeitplan-card-0.5.6.js"', integration)
+        self.assertIn('"/zeitplan/zeitplan-card-0.5.9.js"', integration)
+        self.assertIn('"/zeitplan/zeitplan-card-0.5.9-beta.3.js"', integration)
+        self.assertIn('"/zeitplan/zeitplan-card-0.5.9-beta.4.js"', integration)
         self.assertIn("remove_extra_js_url(hass, legacy_url)", integration)
+        self.assertIn('if domain_data.get("frontend_module_registered"):', integration)
 
     def test_advanced_attendance_has_optional_device_tracker_allowlist(self):
         self.assertIn("openAttendanceDevices()", self.source)
@@ -52,6 +157,14 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("!groupId?(!(this.data?.groups||[]).length||(entityGroups[id]||[]).length>0)", self.source)
         self.assertIn("groupId==='__none__'", self.source)
 
+    def test_execution_log_error_and_conflict_statuses_are_red(self):
+        self.assertIn('class="history-status', self.source)
+        self.assertIn("['error','conflict'].includes(h.status)?'is-critical':''", self.source)
+        self.assertIn(".history-status.is-critical{color:var(--error-color)", self.source)
+
+    def test_execution_log_card_has_a_bounded_scroll_area(self):
+        self.assertIn(".history-section{max-height:520px;overflow-y:auto", self.source)
+
     def test_history_is_independent_and_has_retention_and_actor_fields(self):
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
         self.assertIn('"history_retention_days": data["history_retention_days"]', integration)
@@ -59,9 +172,63 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn('"entity_ids": sorted(entity_ids)', integration)
         self.assertIn('log(existing, "deleted", "Zeitplan gelöscht"', integration)
         self.assertIn('vol.Required("type"): "zeitplan/history_settings"', integration)
-        self.assertIn("ws_season_day_delete, ws_history_settings):", integration)
+        self.assertIn("ws_season_day_delete, ws_history_settings,", integration)
         self.assertIn("history-retention", self.source)
         self.assertIn("Aufbewahrungsdauer", self.source)
+
+    def test_websocket_read_handlers_enforce_view_permission_and_minimize_denied_data(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        upcoming = integration.split("async def ws_upcoming", 1)[1].split(
+            "async def ws_entity_global_toggle", 1
+        )[0]
+        self.assertIn("get_authorized_upcoming_events(", upcoming)
+        self.assertIn("except PermissionError", upcoming)
+        self.assertIn('"not_authorized"', upcoming)
+
+        listing = integration.split("async def ws_list", 1)[1].split(
+            "async def ws_history_settings", 1
+        )[0]
+        denied = listing.split('if profile is None or not profile_can(profile, "view"):', 1)[1].split(
+            "labels, entity_labels", 1
+        )[0]
+        for field in ('"zones": []', '"season_days": []', '"season_settings": {}',
+                      '"season_preview": []', '"engine_safety": {}', '"areas": []',
+                      '"floors": []', '"labels": []'):
+            self.assertIn(field, denied)
+        self.assertNotIn('data["season_days"]', denied)
+        self.assertNotIn('_zone_list(hass)', denied)
+        self.assertNotIn('engine.safety_status', denied)
+
+    def test_save_cannot_bypass_toggle_permission(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        save = integration.split("async def ws_save", 1)[1].split(
+            "async def ws_delete", 1
+        )[0]
+        self.assertIn('state_changed = (', save)
+        self.assertIn('not profile_can(profile, "toggle")', save)
+        self.assertIn('Aktivierungsstatus nicht ändern', save)
+
+    def test_scoped_list_filters_groups_areas_floors_zones_and_people(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        listing = integration.split("async def ws_list", 1)[1].split(
+            "async def ws_history_settings", 1
+        )[0]
+        self.assertIn('"entity_groups": {', listing)
+        self.assertIn('"zones": _zone_list(hass, allowed_set)', listing)
+        self.assertIn('_location_entities(hass, visible_trackers, allowed_set)', listing)
+        self.assertIn('"areas": [', listing)
+        self.assertIn('"floors": [', listing)
+
+    def test_upcoming_range_is_bounded_in_websocket_and_engine(self):
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        scheduler = (JS.parents[1] / "scheduler.py").read_text(encoding="utf-8")
+        self.assertIn('vol.Range(min=1, max=365)', integration)
+        self.assertIn('not 1 <= days <= 400', scheduler)
+
+    def test_generic_homeassistant_services_are_allowlisted_server_side(self):
+        model = (JS.parents[1] / "model.py").read_text(encoding="utf-8")
+        self.assertIn('ALLOWED_HOMEASSISTANT_SERVICES = {"homeassistant.turn_on", "homeassistant.turn_off"}', model)
+        self.assertIn('service not in ALLOWED_HOMEASSISTANT_SERVICES', model)
 
     def test_schedule_accordion_open_state_is_preserved_across_refreshes(self):
         self.assertIn("captureDisclosureState()", self.source)
@@ -113,5 +280,148 @@ class FrontendContractTests(unittest.TestCase):
         self.assertGreaterEqual(self.source.count("CARD_DESIGN_SYSTEM"), 7)
 
 
+    def test_label_action_editor_uses_typed_fields_and_omits_generic_fallback(self):
+        actions = self.source.split(
+            "  targetActions(entityId, includeGeneric = true) {", 1
+        )[1].split("  actionFieldHtml", 1)[0]
+        label_editor = self.source.split(
+            "  renderLabelActions(row) {", 1
+        )[1].split("  renderTargetRow", 1)[0]
+        save = self.source.split("d.querySelector('#save').onclick", 1)[1].split(
+            "const presenceMode=", 1
+        )[0]
+
+        self.assertIn("return includeGeneric", actions)
+        self.assertIn(": [];", actions)
+        self.assertIn("this.targetActions(entityId,false)", label_editor)
+        self.assertIn("this.actionFieldHtml(field,fieldData[field.key]??field.defaultValue,'label-value')", label_editor)
+        self.assertIn("this.bindActionField(presetFields,field,'label-value')", label_editor)
+        self.assertIn('class="label-custom-json"', label_editor)
+        self.assertNotIn("label-service-json", self.source)
+        self.assertIn("this.actionFieldHtml(field,stored)", self.source)
+        self.assertIn("service_data[preset.field.key]=value", save)
+        self.assertIn("JSON.parse(panel.querySelector('.label-custom-json').value||'{}')", save)
+
+    
+    def test_label_target_hides_entity_picker_and_generic_entity_actions(self):
+        self.assertIn(".target-edit .entity-pick:not([hidden])", self.source)
+        self.assertIn(".action-choice:not([hidden])", self.source)
+        label_render = self.source.split("renderTargetRow(row, preferredService=null, oldData=null)", 1)[1].split(
+            "targetEditor(t)", 1
+        )[0]
+        self.assertIn("actionArea.hidden=true", label_render)
+        self.assertIn("this.renderLabelActions(row)", label_render)
+
+    def test_used_entities_includes_schedules_reached_through_effective_labels(self):
+        card = self.source.split("class ZeitplanEntitiesCard", 1)[1]
+        self.assertIn("const effectiveEntityLabels=this.data?.entity_labels||{}", card)
+        self.assertIn("if(target.label_id)", card)
+        self.assertIn("(assignedLabels||[]).includes(target.label_id)", card)
+        self.assertIn("addScheduleForEntity(entityId,schedule)", card)
+        self.assertIn("labelScheduleHint(schedule,entityId)", card)
+        self.assertIn("Label-Zeitplan: '+esc(labelNames.get(target.label_id)||target.label_id)", card)
+        self.assertIn("action.value_label||action.service||'Aktion konfiguriert'", card)
+        self.assertIn("Keine Aktion", card)
+        self.assertIn(".used-label-schedule-hint{", card)
+        self.assertIn("über Label", card)
+
+    def test_label_target_overview_renders_separate_icon_cards_per_domain(self):
+        label_render = self.source.split("targetValueHtml(target)", 1)[1].split(
+            "liveConditionHtml(schedule)", 1
+        )[0]
+        self.assertIn("target.label_actions||{}", label_render)
+        self.assertIn("configured.map(([actionDomain,action])", label_render)
+        self.assertIn('used-label-action-card neutral', label_render)
+        self.assertIn("domainIcons[actionDomain]||'⚙️'", label_render)
+        self.assertIn("climate:'🌡️'", label_render)
+        self.assertIn("light:'💡'", label_render)
+        self.assertIn("class=\"used-label-action-cards\"", label_render)
+        self.assertIn("Label: '+esc(label?.name||target.label_id)", label_render)
+        self.assertIn("this.t('target.no_action')", label_render)
+        self.assertNotIn(".join(' · ')", label_render)
+        self.assertIn(":host .used-label-action-cards{display:grid;gap:5px}", self.source)
+
+
+
+    def test_schedule_name_is_only_suggested_when_name_is_empty(self):
+        update = self.source.split("updateSuggestedScheduleName(){", 1)[1].split(
+            "bindTargets(){", 1
+        )[0]
+        self.assertIn("nameInput.value.trim()", update)
+        self.assertIn("nameInput.dataset.manuallyEdited==='true'", update)
+        self.assertIn("nameInput.value=labelId?", update)
+
+    def test_saving_a_schedule_refreshes_every_connected_zeitplan_card(self):
+        self.assertIn("const CARD_INSTANCES = new Set()", self.source)
+        refresh_all = self.source.split("async function refreshAllZeitplanCards()", 1)[1].split(
+            "const CARD_SUPPORTED_LOCALES", 1
+        )[0]
+        self.assertIn("card.isConnected && card._hass", refresh_all)
+        self.assertIn("Promise.allSettled(cards.map(card => card.refresh()))", refresh_all)
+        self.assertIn("CARD_INSTANCES.add(this)", self.source)
+        self.assertIn("CARD_INSTANCES.delete(this)", self.source)
+        save = self.source.split("this.ws({type:'zeitplan/save',schedule:item})", 1)[1].split(
+            "catch(e){alert(this.t('error.save_failed'", 1
+        )[0]
+        self.assertIn("await refreshAllZeitplanCards()", save)
+        self.assertNotIn("await this.refresh()", save)
+
+
+    def test_entity_picker_filters_individual_entities_by_home_assistant_labels(self):
+        picker = self.source.split("  openTargetPicker(row){", 1)[1].split(
+            "  targetEditor(t)", 1
+        )[0]
+        self.assertIn('id="picker-label"', picker)
+        self.assertIn("const entityLabels=this.data?.entity_labels||{}", picker)
+        self.assertIn("labelMatches(id)", picker)
+        self.assertIn("label.addEventListener('change',applyFilters)", picker)
+
+    def test_used_entities_card_can_filter_by_assigned_labels(self):
+        card = self.source.split("class ZeitplanEntitiesCard", 1)[1].split(
+            "if(!customElements.get('zeitplan-entities-card'))", 1
+        )[0]
+        self.assertIn('id="used-label"', card)
+        self.assertIn("this._usedLabelFilter", card)
+        self.assertIn("labels.includes(labelFilter)", card)
+        self.assertIn("['used-label','_usedLabelFilter']", card)
+
+    def test_calendar_and_schedules_filters_are_collapsible_and_configurable(self):
+        self.assertIn('<details class="filter-disclosure">', self.source)
+        self.assertIn("const defaults=this.config.default_filters||{}", self.source)
+        self.assertIn("this._filterChangesAllowed=this.config.allow_filter_changes!==false", self.source)
+        self.assertIn("disabled=locked?' disabled':''", self.source)
+        self.assertIn("config.default_filters={entity:value.filter_entity||'*'", self.source)
+        self.assertIn("config.allow_filter_changes=value.allow_filter_changes!==false", self.source)
+
+    def test_card_editor_exposes_filter_defaults_for_calendar_schedules_and_entities_cards(self):
+        self.assertIn("configType.includes('zeitplan-calendar-card')", self.source)
+        self.assertIn("configType.includes('zeitplan-schedules-card')", self.source)
+        self.assertIn("configType.includes('zeitplan-entities-card')", self.source)
+        self.assertIn("form.schema.push({type:'expandable'", self.source)
+        self.assertIn("name:'filter_label'", self.source)
+        self.assertNotIn("default_area", self.source)
+        self.assertIn("name:'filter_area'", self.source)
+        self.assertIn("filter_area:defaults.area||'*'", self.source)
+
+
+    def test_role_entity_scopes_are_hidden_when_individual_actions_are_disabled(self):
+        self.assertIn('id="role-entity-scope"', self.source)
+        self.assertIn("(role.allow_entity_targets===false?'hidden':'')", self.source)
+        self.assertIn("dialog.querySelector('#role-entity-scope').hidden=!event.currentTarget.checked", self.source)
+        self.assertIn("groups:allowEntityTargets?this.selectedChecks('role-groups'):(role.groups||[])", self.source)
+        self.assertIn("floors:allowEntityTargets?this.selectedChecks('role-floors'):(role.floors||[])", self.source)
+        self.assertIn("areas:allowEntityTargets?this.selectedChecks('role-areas'):(role.areas||[])", self.source)
+        self.assertIn("types:allowEntityTargets?this.selectedChecks('role-types'):(role.types||[])", self.source)
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_role_configurator_separates_individual_and_label_action_grants(self):
+        self.assertIn("id=\"role-allow-entity-targets\"", self.source)
+        self.assertIn("id=\"role-allow-label-targets\"", self.source)
+        self.assertIn("id=\"role-label-grants\"", self.source)
+        self.assertIn("labels:this.selectedChecks('role-labels')", self.source)
+        self.assertIn("allow_entity_targets:dialog.querySelector('#role-allow-entity-targets').checked", self.source)
+        self.assertIn("allow_label_targets:dialog.querySelector('#role-allow-label-targets').checked", self.source)

@@ -10,6 +10,8 @@ class ScheduleError(ValueError):
 
 
 ALLOWED_TIME_TYPES = {"fixed", "sunrise", "sunset"}
+# Only entity-scoped generic services are permitted in schedule targets.
+ALLOWED_HOMEASSISTANT_SERVICES = {"homeassistant.turn_on", "homeassistant.turn_off"}
 MAX_CONDITION_DEPTH = 8
 MAX_CONDITION_CHILDREN = 20
 
@@ -223,26 +225,90 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
     for target in targets:
         if not isinstance(target, dict):
             raise ScheduleError("Ungültige Zielaktion")
-        entity_id, service = target.get("entity_id"), target.get("service")
-        if not isinstance(entity_id, str) or "." not in entity_id or not isinstance(service, str) or "." not in service:
-            raise ScheduleError("Jede Zielaktion benötigt eine Entität und einen Dienst im Format domain.service")
-        domain = service.split(".", 1)[0]
-        entity_domain = entity_id.split(".", 1)[0]
-        if domain not in (entity_domain, "homeassistant"):
-            raise ScheduleError(f"Der Dienst {service} passt nicht zur Entität {entity_id}")
+        entity_id, label_id = target.get("entity_id"), target.get("label_id")
+        service = target.get("service", "homeassistant.turn_on")
+        if label_id is not None:
+            if entity_id is not None or not isinstance(label_id, str) or not label_id or len(label_id) > 64:
+                raise ScheduleError("Eine Label-Zielaktion benötigt ausschließlich eine gültige Label-ID")
+            label_actions = target.get("label_actions")
+            if label_actions is not None:
+                if not isinstance(label_actions, dict) or len(label_actions) > 32:
+                    raise ScheduleError("Typabhängige Label-Aktionen müssen ein Objekt mit höchstens 32 Entitätstypen sein")
+                clean_label_actions = {}
+                for domain, action in label_actions.items():
+                    if not isinstance(domain, str) or not domain or len(domain) > 64 or not domain.replace("_", "").isalnum() or domain.lower() != domain:
+                        raise ScheduleError("Ungültiger Entitätstyp in den Label-Aktionen")
+                    if action == "none" or (isinstance(action, dict) and action.get("action") == "none"):
+                        clean_label_actions[domain] = {"action": "none"}
+                        continue
+                    if not isinstance(action, dict):
+                        raise ScheduleError(f"Aktion für {domain} ist ungültig")
+                    action_service = action.get("service")
+                    if not isinstance(action_service, str) or action_service.count(".") != 1:
+                        raise ScheduleError(f"Für {domain} muss ein gültiger Dienst ausgewählt sein")
+                    service_domain, _service_name = action_service.split(".", 1)
+                    if service_domain != domain and not (
+                        service_domain == "homeassistant"
+                        and action_service in ALLOWED_HOMEASSISTANT_SERVICES
+                    ):
+                        raise ScheduleError(f"Der Dienst {action_service} passt nicht zum Entitätstyp {domain}")
+                    if service_domain == "homeassistant" and action_service not in ALLOWED_HOMEASSISTANT_SERVICES:
+                        raise ScheduleError(f"Der allgemeine Home-Assistant-Dienst {action_service} ist nicht freigegeben")
+                    action_data = action.get("service_data", {})
+                    if not isinstance(action_data, dict) or not _json_safe(action_data):
+                        raise ScheduleError(f"Ungültige Aktionsdaten für {domain}")
+                    forbidden = {"entity_id", "device_id", "area_id", "floor_id", "target"}
+                    if forbidden.intersection(action_data):
+                        raise ScheduleError("Zielauswahl darf nur über die ausgewählte Entität erfolgen")
+                    clean_label_actions[domain] = {
+                        "service": action_service,
+                        "service_data": dict(action_data),
+                        "value_label": str(action.get("value_label", action_service))[:100],
+                    }
+            else:
+                if not isinstance(service, str) or service not in ALLOWED_HOMEASSISTANT_SERVICES:
+                    raise ScheduleError("Alte Label-Ziele unterstützen nur Einschalten und Ausschalten")
+                clean_label_actions = None
+        else:
+            if not isinstance(entity_id, str) or "." not in entity_id:
+                raise ScheduleError("Jede Zielaktion benötigt eine Entität oder ein Label")
+            if not isinstance(service, str) or service.count(".") != 1:
+                raise ScheduleError("Jede Zielaktion benötigt einen gültigen Dienst")
+            domain = service.split(".", 1)[0]
+            entity_domain = entity_id.split(".", 1)[0]
+            if domain == "homeassistant" and service not in ALLOWED_HOMEASSISTANT_SERVICES:
+                raise ScheduleError(
+                    f"Der allgemeine Home-Assistant-Dienst {service} ist nicht freigegeben"
+                )
+            if domain not in (entity_domain, "homeassistant"):
+                raise ScheduleError(f"Der Dienst {service} passt nicht zur Entität {entity_id}")
+            clean_label_actions = None
+
+        if label_id is not None and clean_label_actions is not None:
+            # The legacy top-level service is only a storage placeholder for typed labels.
+            service = "homeassistant.turn_on"
+
         service_data = target.get("service_data", {})
         if not isinstance(service_data, dict) or not _json_safe(service_data):
             raise ScheduleError("Ungültige Aktionsdaten (nur JSON-kompatible Werte erlaubt)")
+        if label_id is not None and service_data:
+            raise ScheduleError("Label-Zielaktionen verwenden ihre Aktionsdaten je Entitätstyp")
         forbidden = {"entity_id", "device_id", "area_id", "floor_id", "target"}
         if forbidden.intersection(service_data):
             raise ScheduleError("Zielauswahl darf nur über die ausgewählte Entität erfolgen")
-        clean_targets.append({
-            "entity_id": entity_id,
+        clean_target = {
             "service": service,
             "service_data": dict(service_data),
             "value_label": str(target.get("value_label", service))[:100],
             "continue_on_error": bool(target.get("continue_on_error", True)),
-        })
+        }
+        if label_id is not None:
+            clean_target["label_id"] = label_id
+            if clean_label_actions is not None:
+                clean_target["label_actions"] = clean_label_actions
+        else:
+            clean_target["entity_id"] = entity_id
+        clean_targets.append(clean_target)
 
     time_type = s.get("time_type", "fixed")
     if time_type not in ALLOWED_TIME_TYPES:
@@ -259,7 +325,7 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
         raise ScheduleError("Enddatum darf nicht vor dem Startdatum liegen")
 
     repeat_type = s.get("repeat_type", "weekly")
-    if repeat_type not in ("weekly", "once"):
+    if repeat_type not in ("weekly", "once", "annual"):
         raise ScheduleError("Ungültige Wiederholungsart")
     try:
         interval = int(s.get("interval_weeks", 1))
@@ -271,6 +337,31 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
         raise ScheduleError("Intervall muss zwischen 1 und 52 Wochen liegen")
     if repeat_type == "weekly" and (not weekdays or any(day not in range(7) for day in weekdays)):
         raise ScheduleError("Mindestens ein gültiger Wochentag ist erforderlich")
+    season_day_id = s.get("season_day_id")
+    annual_mode = s.get("annual_mode", "season" if season_day_id else "fixed")
+    annual_date = s.get("annual_date")
+    if repeat_type == "annual":
+        if annual_mode not in ("fixed", "season"):
+            raise ScheduleError("Ungültige jährliche Datumsart")
+        if annual_mode == "season":
+            if not isinstance(season_day_id, str) or not season_day_id.strip() or len(season_day_id) > 80:
+                raise ScheduleError("Bitte einen saisonalen Tag für die jährliche Wiederholung auswählen")
+            annual_date = None
+        else:
+            if not isinstance(annual_date, str) or len(annual_date) != 5 or annual_date[2] != "-":
+                raise ScheduleError("Bitte ein gültiges jährliches Datum im Format MM-TT auswählen")
+            try:
+                month, day = (int(part) for part in annual_date.split("-", 1))
+                date(2024, month, day)
+            except (TypeError, ValueError):
+                raise ScheduleError("Bitte ein gültiges jährliches Datum im Format MM-TT auswählen")
+            season_day_id = None
+        weekdays = []
+        interval = 1
+    else:
+        season_day_id = None
+        annual_mode = None
+        annual_date = None
     if repeat_type == "once":
         weekdays = []
         interval = 1
@@ -332,6 +423,18 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
     s["enabled"] = bool(s.get("enabled", True))
     s["entity_enabled"] = {str(k): bool(v) for k, v in (s.get("entity_enabled") or {}).items()}
     s["repeat_type"] = repeat_type
+    if repeat_type == "annual":
+        s["annual_mode"] = annual_mode
+        if annual_mode == "season":
+            s["season_day_id"] = season_day_id
+            s.pop("annual_date", None)
+        else:
+            s["annual_date"] = annual_date
+            s.pop("season_day_id", None)
+    else:
+        s.pop("season_day_id", None)
+        s.pop("annual_mode", None)
+        s.pop("annual_date", None)
     s["interval_weeks"] = interval
     s["weekdays"] = sorted(set(weekdays))
     s["offset"] = offset if time_type != "fixed" else 0
@@ -339,6 +442,28 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
     s["excluded_dates"] = excluded_dates
     s.setdefault("condition", None)
     return s
+
+
+def resolve_label_target_action(target: dict[str, Any], entity_id: str) -> dict[str, Any]:
+    """Resolve the action for one expanded label member; missing types default to no action."""
+    label_id = target.get("label_id")
+    label_actions = target.get("label_actions")
+    if not isinstance(label_actions, dict):
+        return {**target, "entity_id": entity_id}
+    action = label_actions.get(entity_id.split(".", 1)[0])
+    if not isinstance(action, dict) or action.get("action") == "none":
+        return {
+            "entity_id": entity_id,
+            "label_id": label_id,
+            "_no_action": True,
+            "continue_on_error": target.get("continue_on_error", True),
+        }
+    return {
+        **target,
+        **action,
+        "entity_id": entity_id,
+        "label_id": label_id,
+    }
 
 
 def _known_state(state_obj) -> bool:

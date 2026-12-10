@@ -88,10 +88,59 @@ class SchedulerTests(unittest.TestCase):
         result.update(kwargs)
         return result
 
+    def test_occurrences_reject_unbounded_or_invalid_day_ranges(self):
+        start = dt.now()
+        for days in (0, -1, 401, 10**9, True):
+            with self.subTest(days=days), self.assertRaises(ValueError):
+                self.engine.occurrences(start, days)
+
+    def test_occurrences_accept_maximum_bounded_day_range(self):
+        self.assertEqual(self.engine.occurrences(dt.now(), 400), [])
+
     def test_weekly_occurrence(self):
         s = self.schedule()
         self.assertEqual(self.engine.due_for_day(s, date(2026, 12, 7)).hour, 7)
         self.assertIsNone(self.engine.due_for_day(s, date(2026, 12, 6)))
+
+    def test_annual_seasonal_day_occurs_each_year(self):
+        season_day = {
+            "id": "easter_monday", "name": "Ostermontag",
+            "kind": "easter_offset", "offset": 1, "calendar": "christian",
+        }
+        self.engine._season_days = lambda: [season_day]
+        schedule = self.schedule(
+            repeat_type="annual", season_day_id="easter_monday",
+            start_date="2026-04-06", weekdays=[], interval_weeks=1,
+        )
+        self.assertIsNotNone(self.engine.due_for_day(schedule, date(2026, 4, 6)))
+        self.assertIsNotNone(self.engine.due_for_day(schedule, date(2027, 3, 29)))
+        self.assertIsNone(self.engine.due_for_day(schedule, date(2027, 4, 5)))
+
+    def test_annual_schedule_does_not_run_when_season_day_is_unavailable(self):
+        schedule = self.schedule(
+            repeat_type="annual", season_day_id="disabled_day",
+            start_date="2026-01-01", weekdays=[], interval_weeks=1,
+        )
+        self.assertIsNone(self.engine.due_for_day(schedule, date(2026, 12, 25)))
+
+    def test_annual_fixed_date_occurs_every_year(self):
+        schedule = self.schedule(
+            repeat_type="annual", annual_mode="fixed", annual_date="12-24",
+            start_date="2026-12-24", weekdays=[], interval_weeks=1,
+        )
+        self.assertIsNotNone(self.engine.due_for_day(schedule, date(2026, 12, 24)))
+        self.assertIsNotNone(self.engine.due_for_day(schedule, date(2027, 12, 24)))
+        self.assertIsNone(self.engine.due_for_day(schedule, date(2027, 12, 25)))
+        self.assertIsNone(self.engine.due_for_day(schedule, date(2026, 12, 23)))
+
+    def test_annual_fixed_february_29_is_skipped_in_non_leap_years(self):
+        schedule = self.schedule(
+            repeat_type="annual", annual_mode="fixed", annual_date="02-29",
+            start_date="2024-02-29", weekdays=[], interval_weeks=1,
+        )
+        self.assertIsNotNone(self.engine.due_for_day(schedule, date(2024, 2, 29)))
+        self.assertIsNone(self.engine.due_for_day(schedule, date(2025, 2, 28)))
+        self.assertIsNotNone(self.engine.due_for_day(schedule, date(2028, 2, 29)))
 
     def test_two_week_anchor(self):
         s = self.schedule(start_date="2026-12-07", interval_weeks=2)
