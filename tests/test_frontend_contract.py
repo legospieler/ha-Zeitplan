@@ -49,6 +49,10 @@ class FrontendContractTests(unittest.TestCase):
         scheduler = (JS.parents[1] / "scheduler.py").read_text(encoding="utf-8")
         self.assertIn('("weekly", "once", "annual")', model)
         self.assertIn('season_day_date(season_day, day.year', scheduler)
+        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('for entry in active_season_days()', integration)
+        self.assertIn('schedule.get("season_day_id") == ident', integration)
+        self.assertIn('"in_use"', integration)
 
     def test_schedule_editor_supports_label_targets(self):
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
