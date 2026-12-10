@@ -215,3 +215,16 @@ def schedule_is_allowed(schedule: dict[str, Any], profile: dict[str, Any] | None
         entity_is_allowed(entity_id, profile, entity_groups, entity_areas, entity_floors)
         for entity_id in condition_entity_ids(schedule.get("condition"))
     )
+
+
+
+def user_can_control_entity(user: Any, entity_id: str, policy: str) -> bool:
+    """Return whether an active Home Assistant user may control an entity."""
+    permissions = getattr(user, "permissions", None)
+    checker = getattr(permissions, "check_entity", None)
+    return bool(
+        user
+        and getattr(user, "is_active", False)
+        and callable(checker)
+        and checker(entity_id, policy)
+    )

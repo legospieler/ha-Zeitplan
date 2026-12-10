@@ -13,6 +13,7 @@ normalize_access_control = access.normalize_access_control
 profile_for = access.profile_for
 profile_can = access.profile_can
 schedule_is_allowed = access.schedule_is_allowed
+user_can_control_entity = access.user_can_control_entity
 
 
 class User:
@@ -23,6 +24,20 @@ class User:
 class Connection:
     def __init__(self, user=None):
         self.user = user or User()
+
+
+class Permissions:
+    def __init__(self, allowed):
+        self.allowed = allowed
+
+    def check_entity(self, entity_id, policy):
+        return (entity_id, policy) in self.allowed
+
+
+class ControlledUser:
+    def __init__(self, active=True, allowed=()):
+        self.is_active = active
+        self.permissions = Permissions(set(allowed))
 
 
 class AccessControlTests(unittest.TestCase):
@@ -173,6 +188,15 @@ class AccessControlTests(unittest.TestCase):
         schedule = {"targets": [{"entity_id": "light.kitchen"}],
                     "condition": {"type": "binary", "entity_id": "switch.garage"}}
         self.assertFalse(schedule_is_allowed(schedule, profile, self.groups, self.areas, self.floors))
+
+    def test_execution_user_must_be_active_and_have_native_control_permission(self):
+        user = ControlledUser(allowed={("light.kitchen", "control")})
+        self.assertTrue(user_can_control_entity(user, "light.kitchen", "control"))
+        self.assertFalse(user_can_control_entity(user, "switch.garage", "control"))
+        self.assertFalse(user_can_control_entity(ControlledUser(active=False, allowed={
+            ("light.kitchen", "control")
+        }), "light.kitchen", "control"))
+        self.assertFalse(user_can_control_entity(None, "light.kitchen", "control"))
 
 
 if __name__ == "__main__":
