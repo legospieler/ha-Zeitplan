@@ -28,7 +28,7 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[str] = ["switch"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.5.10-beta.10.js"
+CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.5.10-beta.11.js"
 LEGACY_CARD_RESOURCE_URLS = (
     "/zeitplan/zeitplan-card-0.5.6.js",
     "/zeitplan/zeitplan-card-0.5.9.js",
@@ -898,7 +898,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     if entity_id in allowed_set
                 )
             ],
-            "labels": [item for item in labels if any(item["label_id"] in entity_labels.get(entity_id, []) for entity_id in allowed_set)],
+            # Label grants are independent of the current members' entity scopes.
+            "labels": [
+                item for item in labels
+                if profile.get("admin") or profile.get("unrestricted")
+                or any(
+                    scope.get("allow_label_targets", False) and item["label_id"] in scope.get("labels", [])
+                    for scope in profile.get("role_scopes", [])
+                )
+            ],
             "entity_labels": {key: value for key, value in entity_labels.items() if key in allowed_set},
             "all_entities_allowed": bool(profile.get("admin") or profile.get("unrestricted") or profile.get("allow_ungrouped") or not data["access_control"]["groups"]),
             "areas": [
@@ -1006,10 +1014,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             known_floors = {item["floor_id"] for item in floors}
             # Presence and zone conditions are authorized explicitly by role type.
             known_types = {item["domain"] for item in catalogue} | {"person", "zone"}
+            known_labels = {
+                item["label_id"]
+                for item in _get_cached_label_data(hass, data["label_cache"])[0]
+            }
             # User entries contain role assignments only. Entity scopes belong
             # exclusively to roles; "__none__" is an intentional scope token.
             for role in normalized["roles"]:
                 profile_id = role["id"]
+                if set(role["labels"]) - known_labels:
+                    raise ValueError(f"Ungültiges Label in Rolle {profile_id}")
                 if set(role["areas"]) - known_areas - {"__none__"}:
                     raise ValueError(f"Ungültiger Bereich in Rolle {profile_id}")
                 if set(role["floors"]) - known_floors - {"__none__"}:
@@ -1037,8 +1051,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             for target in item["targets"]:
                 label_id = target.get("label_id")
                 if label_id:
-                    if data["roles_enabled"] and not is_admin(connection):
-                        raise ScheduleError("Label-basierte Zielaktionen dürfen bei aktiver Rollenverteilung nur Administratoren anlegen")
                     labels, entity_labels = _get_cached_label_data(hass, data["label_cache"])
                     if label_id not in {label["label_id"] for label in labels}:
                         raise ScheduleError(f"Label {label_id} ist nicht vorhanden")

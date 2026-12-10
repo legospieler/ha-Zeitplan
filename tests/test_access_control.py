@@ -177,3 +177,59 @@ class AccessControlTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_existing_roles_default_to_individual_actions_only(self):
+        data = self.normalize({"roles": [self.role], "users": {"u1": {"roles": ["r1"]}}})
+        role = data["roles"][0]
+        self.assertTrue(role["allow_entity_targets"])
+        self.assertFalse(role["allow_label_targets"])
+        self.assertEqual(role["labels"], [])
+
+    def test_label_grant_bypasses_all_individual_entity_scopes(self):
+        role = {**self.role, "groups": [], "floors": [], "areas": [], "types": [],
+                "allow_entity_targets": False, "allow_label_targets": True,
+                "labels": ["label_outdoor"]}
+        data = self.normalize({"roles": [role], "users": {"u1": {"roles": ["r1"]}}})
+        profile = profile_for(Connection(), data)
+        schedule = {"targets": [{"label_id": "label_outdoor"}]}
+        # The label itself is the grant. Its members and their domains/areas/floors/groups
+        # are intentionally not part of this authorization decision.
+        self.assertTrue(schedule_is_allowed(schedule, profile, self.groups, self.areas, self.floors))
+        self.assertFalse(schedule_is_allowed(
+            {"targets": [{"label_id": "label_other"}]}, profile, self.groups, self.areas, self.floors
+        ))
+
+    def test_individual_action_requires_its_own_target_mode(self):
+        role = {**self.role, "allow_entity_targets": False,
+                "allow_label_targets": True, "labels": ["label_outdoor"]}
+        data = self.normalize({"roles": [role], "users": {"u1": {"roles": ["r1"]}}})
+        profile = profile_for(Connection(), data)
+        self.assertFalse(schedule_is_allowed(
+            {"targets": [{"entity_id": "light.kitchen"}]}, profile,
+            self.groups, self.areas, self.floors
+        ))
+
+    def test_mixed_schedule_requires_both_independent_target_grants(self):
+        role = {**self.role, "allow_entity_targets": True,
+                "allow_label_targets": True, "labels": ["label_outdoor"]}
+        data = self.normalize({"roles": [role], "users": {"u1": {"roles": ["r1"]}}})
+        profile = profile_for(Connection(), data)
+        self.assertTrue(schedule_is_allowed(
+            {"targets": [{"entity_id": "light.kitchen"}, {"label_id": "label_outdoor"}]},
+            profile, self.groups, self.areas, self.floors
+        ))
+        self.assertFalse(schedule_is_allowed(
+            {"targets": [{"entity_id": "light.kitchen"}, {"label_id": "label_other"}]},
+            profile, self.groups, self.areas, self.floors
+        ))
+
+    def test_label_grant_does_not_bypass_condition_entity_scope(self):
+        role = {**self.role, "allow_label_targets": True, "labels": ["label_outdoor"]}
+        data = self.normalize({"roles": [role], "users": {"u1": {"roles": ["r1"]}}})
+        profile = profile_for(Connection(), data)
+        schedule = {
+            "targets": [{"label_id": "label_outdoor"}],
+            "condition": {"type": "binary", "entity_id": "switch.garage"},
+        }
+        self.assertFalse(schedule_is_allowed(schedule, profile, self.groups, self.areas, self.floors))
