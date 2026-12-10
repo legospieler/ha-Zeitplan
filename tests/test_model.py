@@ -460,6 +460,73 @@ class ScheduleModelTests(unittest.TestCase):
 if __name__ == "__main__": unittest.main()
 
 
+    def test_legacy_point_schedule_remains_unchanged_without_window(self):
+        schedule = model.validate_schedule(self.base())
+        self.assertNotIn("window", schedule)
+        self.assertEqual(schedule["time"], "07:00")
+        self.assertEqual(schedule["targets"][0]["entity_id"], "cover.kueche")
+
+    def test_fixed_time_window_normalizes_end_actions(self):
+        schedule = self.base()
+        schedule["window"] = {"mode": "until", "end_time_type": "fixed", "end_time": "18:30", "targets": [{"entity_id": "cover.kueche", "service": "cover.close_cover"}]}
+        result = model.validate_schedule(schedule)
+        self.assertEqual(result["window"]["mode"], "until")
+        self.assertEqual(result["window"]["end_time"], "18:30")
+        self.assertEqual(result["window"]["end_offset"], 0)
+        self.assertEqual(result["window"]["targets"][0]["service"], "cover.close_cover")
+
+    def test_sun_event_window_accepts_bounded_five_minute_offset(self):
+        schedule = self.base()
+        schedule["window"] = {"mode": "until", "end_time_type": "sunset", "end_offset": -30, "targets": [{"entity_id": "cover.kueche", "service": "cover.close_cover"}]}
+        result = model.validate_schedule(schedule)
+        self.assertEqual(result["window"]["end_time_type"], "sunset")
+        self.assertEqual(result["window"]["end_offset"], -30)
+        self.assertIsNone(result["window"]["end_time"])
+
+    def test_duration_window_accepts_minutes_and_normalizes_targets(self):
+        schedule = self.base()
+        schedule["window"] = {"mode": "duration", "duration_minutes": 90, "targets": [{"entity_id": "cover.kueche", "service": "cover.close_cover"}]}
+        result = model.validate_schedule(schedule)
+        self.assertEqual(result["window"]["duration_minutes"], 90)
+        self.assertEqual(result["window"]["targets"][0]["service"], "cover.close_cover")
+
+    def test_window_rejects_missing_or_invalid_mode(self):
+        for window in ({"targets": [{"entity_id": "cover.kueche", "service": "cover.close_cover"}]}, {"mode": "unknown", "targets": [{"entity_id": "cover.kueche", "service": "cover.close_cover"}]}):
+            schedule = self.base()
+            schedule["window"] = window
+            with self.subTest(window=window), self.assertRaises(model.ScheduleError):
+                model.validate_schedule(schedule)
+
+    def test_window_rejects_invalid_end_time_and_offset(self):
+        cases = ({"mode": "until", "end_time_type": "fixed", "end_time": "25:90"}, {"mode": "until", "end_time_type": "sunrise", "end_offset": 7}, {"mode": "until", "end_time_type": "unknown", "end_offset": 0})
+        for window in cases:
+            schedule = self.base()
+            schedule["window"] = {**window, "targets": [{"entity_id": "cover.kueche", "service": "cover.close_cover"}]}
+            with self.subTest(window=window), self.assertRaises(model.ScheduleError):
+                model.validate_schedule(schedule)
+
+    def test_window_rejects_invalid_duration(self):
+        for duration in (0, -1, 10081, "invalid", True):
+            schedule = self.base()
+            schedule["window"] = {"mode": "duration", "duration_minutes": duration, "targets": [{"entity_id": "cover.kueche", "service": "cover.close_cover"}]}
+            with self.subTest(duration=duration), self.assertRaises(model.ScheduleError):
+                model.validate_schedule(schedule)
+
+    def test_window_end_targets_use_standard_target_safety_validation(self):
+        unsafe_targets = ([{"entity_id": "light.kitchen", "service": "homeassistant.restart"}], [{"label_id": "lights", "service": "homeassistant.turn_on", "service_data": {"entity_id": "light.other"}}])
+        for target in unsafe_targets:
+            schedule = self.base()
+            schedule["window"] = {"mode": "duration", "duration_minutes": 30, "targets": target}
+            with self.subTest(target=target), self.assertRaises(model.ScheduleError):
+                model.validate_schedule(schedule)
+
+    def test_window_requires_one_to_fifty_end_actions(self):
+        for targets in ([], [{"entity_id": "cover.a", "service": "cover.close_cover"}] * 51):
+            schedule = self.base()
+            schedule["window"] = {"mode": "duration", "duration_minutes": 30, "targets": targets}
+            with self.subTest(count=len(targets)), self.assertRaises(model.ScheduleError):
+                model.validate_schedule(schedule)
+
 class TestSeasonDayCatalogue(unittest.TestCase):
     def test_default_catalogue_and_protected_easter(self):
         DEFAULT_SEASON_DAYS, normalize_season_days = season_days_module.DEFAULT_SEASON_DAYS, season_days_module.normalize_season_days
