@@ -17,7 +17,9 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("this._labelFilter=defaults.label||'*'", self.source)
         self.assertIn("['label','_labelFilter']", self.source)
         self.assertIn("entity_labels", integration)
-        self.assertIn('"labels": [item for item in labels', integration)
+        self.assertIn('"labels": [', integration)
+        self.assertIn('scope.get("allow_label_targets", False)', integration)
+        self.assertIn('item["label_id"] in scope.get("labels", [])', integration)
         self.assertIn("label=this._labelFilter||'*'", self.source)
 
     def test_group_control_can_filter_and_add_entities_by_label(self):
@@ -78,8 +80,9 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn('action.get("action") == "none"', model)
 
     def test_label_actions_respect_full_access_when_role_restrictions_are_disabled(self):
-        integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
-        self.assertIn('if data["roles_enabled"] and not is_admin(connection):', integration)
+        access = (JS.parents[1] / "access_control.py").read_text(encoding="utf-8")
+        self.assertIn('if not roles_enabled:', access)
+        self.assertIn('"unrestricted": True', access)
         self.assertIn("access_profile?.unrestricted", self.source)
 
     def test_label_action_history_records_each_entity_and_outcome(self):
@@ -92,11 +95,14 @@ class FrontendContractTests(unittest.TestCase):
             self.assertIn(status, integration)
         self.assertIn('label_id=target.get("label_id")', integration)
 
-    def test_label_targets_are_admin_only(self):
+    def test_label_targets_require_explicit_role_label_grants(self):
         access = (JS.parents[1] / "access_control.py").read_text(encoding="utf-8")
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
+        save = integration.split('async def ws_save', 1)[1].split('async def ws_delete', 1)[0]
         self.assertIn('target.get("label_id")', access)
-        self.assertIn("not is_admin(connection)", integration)
+        self.assertIn('scope.get("allow_label_targets", False)', access)
+        self.assertIn('label_id in scope.get("labels", [])', access)
+        self.assertNotIn("not is_admin(connection)", save)
         self.assertIn("höchstens 500 aktive Entitäten", integration)
 
     def test_all_seven_lovelace_cards_are_registered(self):
