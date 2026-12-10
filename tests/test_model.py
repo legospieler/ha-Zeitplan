@@ -457,9 +457,6 @@ class ScheduleModelTests(unittest.TestCase):
         node = {"operator":"and", "children":[{"type":"home","entity_id":"person.a"},{"operator":"or","children":[{"type":"zone","entity_id":"device_tracker.car","zone_entity_id":"zone.work"},{"type":"away","entity_id":"person.b"}]}]}
         self.assertTrue(model.condition_matches(hass, node)[0])
 
-if __name__ == "__main__": unittest.main()
-
-
     def test_legacy_point_schedule_remains_unchanged_without_window(self):
         schedule = model.validate_schedule(self.base())
         self.assertNotIn("window", schedule)
@@ -526,6 +523,9 @@ if __name__ == "__main__": unittest.main()
             schedule["window"] = {"mode": "duration", "duration_minutes": 30, "targets": targets}
             with self.subTest(count=len(targets)), self.assertRaises(model.ScheduleError):
                 model.validate_schedule(schedule)
+
+if __name__ == "__main__": unittest.main()
+
 
 class TestSeasonDayCatalogue(unittest.TestCase):
     def test_default_catalogue_and_protected_easter(self):
