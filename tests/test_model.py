@@ -524,6 +524,37 @@ class ScheduleModelTests(unittest.TestCase):
             with self.subTest(count=len(targets)), self.assertRaises(model.ScheduleError):
                 model.validate_schedule(schedule)
 
+
+    def test_weekly_recurrence_is_preserved_with_fixed_time_window(self):
+        schedule = self.base()
+        schedule.update({"repeat_type": "weekly", "weekdays": [0, 2, 4], "interval_weeks": 2})
+        schedule["window"] = {"mode": "until", "end_time_type": "fixed", "end_time": "18:00", "targets": [{"entity_id": "cover.kueche", "service": "cover.close_cover"}]}
+        result = model.validate_schedule(schedule)
+        self.assertEqual(result["repeat_type"], "weekly")
+        self.assertEqual(result["weekdays"], [0, 2, 4])
+        self.assertEqual(result["interval_weeks"], 2)
+        self.assertEqual(result["window"]["end_time"], "18:00")
+
+    def test_overnight_fixed_time_window_accepts_end_on_following_day(self):
+        schedule = self.base()
+        schedule["time"] = "22:00"
+        schedule["window"] = {"mode": "until", "end_time_type": "fixed", "end_time": "06:00", "targets": [{"entity_id": "cover.kueche", "service": "cover.close_cover"}]}
+        result = model.validate_schedule(schedule)
+        self.assertEqual(result["time"], "22:00")
+        self.assertEqual(result["window"]["end_time"], "06:00")
+        # Earlier wall-clock end is valid: runtime must resolve it on the next date.
+
+    def test_dst_transition_wall_clock_values_remain_local_and_timezone_naive(self):
+        for start_date, end_time in (("2027-03-28", "02:30"), ("2027-10-31", "02:30")):
+            schedule = self.base()
+            schedule["start_date"] = start_date
+            schedule["time"] = "01:30"
+            schedule["window"] = {"mode": "until", "end_time_type": "fixed", "end_time": end_time, "targets": [{"entity_id": "cover.kueche", "service": "cover.close_cover"}]}
+            with self.subTest(start_date=start_date):
+                result = model.validate_schedule(schedule)
+                self.assertEqual(result["window"]["end_time"], "02:30")
+                self.assertNotIn("+", result["window"]["end_time"])
+
 if __name__ == "__main__": unittest.main()
 
 
