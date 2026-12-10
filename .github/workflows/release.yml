@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - beta
     paths:
       - "custom_components/zeitplan/manifest.json"
   workflow_dispatch:
@@ -12,8 +13,8 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    # Manuelle Veröffentlichungen sind ausschließlich von main erlaubt.
+  release-main:
+    # Stable releases can only be published from main.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -24,6 +25,10 @@ jobs:
         shell: bash
         run: |
           VERSION="$(python -c 'import json; print(json.load(open("custom_components/zeitplan/manifest.json", encoding="utf-8"))["version"])')"
+          if [[ "$VERSION" == *"-beta."* ]]; then
+            echo "::error::Beta versions cannot be published from main."
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null 2>&1; then
             echo "should_release=false" >> "$GITHUB_OUTPUT"
@@ -50,4 +55,50 @@ jobs:
             Lizenztext: LICENSE
             Hinweise zu Drittanbieter-Komponenten: THIRD_PARTY_NOTICES.md
           make_latest: true
+          prerelease: false
+          fail_on_unmatched_files: false
+
+  release-beta:
+    # Beta releases are exclusively published from the beta branch.
+    if: github.ref == 'refs/heads/beta'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Read and validate beta version
+        id: meta
+        shell: bash
+        run: |
+          VERSION="$(python -c 'import json; print(json.load(open("custom_components/zeitplan/manifest.json", encoding="utf-8"))["version"])')"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]; then
+            echo "::error::The beta branch must contain a version ending in -beta.N; found: $VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null 2>&1; then
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Beta release tag $VERSION already exists; no version change to publish."
+          else
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create immutable beta release tag
+        if: steps.meta.outputs.should_release == 'true'
+        shell: bash
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          git tag "$VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/$VERSION"
+      - name: Publish GitHub pre-release
+        if: steps.meta.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.version }}
+          name: Zeitplan ${{ steps.meta.outputs.version }}
+          body: |
+            Beta-Release von ha-Zeitplan unter der GNU Affero General Public License v3.0 (AGPL-3.0-only).
+
+            Lizenztext: LICENSE
+            Hinweise zu Drittanbieter-Komponenten: THIRD_PARTY_NOTICES.md
+          prerelease: true
+          make_latest: false
           fail_on_unmatched_files: false
