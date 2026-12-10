@@ -282,7 +282,7 @@ class FrontendContractTests(unittest.TestCase):
             "liveConditionHtml(schedule)", 1
         )[0]
         self.assertIn("target.label_actions||{}", label_render)
-        self.assertIn("action.value_label||action?.service", label_render)
+        self.assertIn("action?.value_label||action?.service", label_render)
         self.assertIn("Label: '+esc(label?.name||target.label_id)", label_render)
 
 
