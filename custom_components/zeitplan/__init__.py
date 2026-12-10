@@ -274,7 +274,6 @@ def _register_websocket_dispatchers(hass: HomeAssistant, handlers: dict[str, Any
         schema = command_handler._ws_schema
 
         def dispatch_factory(command_name: str, command_schema):
-            @websocket_api.websocket_command(command_schema)
             def dispatch(ws_hass, connection, msg):
                 current_domain_data = ws_hass.data.get(DOMAIN, {})
                 active_handlers = [
@@ -291,6 +290,12 @@ def _register_websocket_dispatchers(hass: HomeAssistant, handlers: dict[str, Any
                     return
                 active_handlers[0](ws_hass, connection, msg)
 
+            # Home Assistant uses False as the schema marker for commands that
+            # only require the base "type" field. Do not redecorate the dispatcher:
+            # websocket_command(False) attempts to access False.validators.
+            # async_register_command reads these two attributes directly.
+            dispatch._ws_command = command_name
+            dispatch._ws_schema = command_schema
             return dispatch
 
         websocket_api.async_register_command(hass, dispatch_factory(command, schema))
