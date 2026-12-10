@@ -50,7 +50,7 @@ class FrontendContractTests(unittest.TestCase):
         model = (JS.parents[1] / "model.py").read_text(encoding="utf-8")
         scheduler = (JS.parents[1] / "scheduler.py").read_text(encoding="utf-8")
         self.assertIn('("weekly", "once", "annual")', model)
-        self.assertIn('annual_mode == "fixed"', model)
+        self.assertIn('date(2024, month, day)', model)
         self.assertIn('date(day.year, month, month_day)', scheduler)
         self.assertIn('season_day_date(season_day, day.year', scheduler)
         integration = (JS.parents[1] / "__init__.py").read_text(encoding="utf-8")
