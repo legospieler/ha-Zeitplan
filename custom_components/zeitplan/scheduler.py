@@ -138,15 +138,26 @@ class ScheduleEngine:
             if day != start:
                 return None
         elif repeat_type == "annual":
-            season_day_id = schedule.get("season_day_id")
-            season_day = next((item for item in self._season_days() if item.get("id") == season_day_id), None)
-            if season_day is None or day < start:
+            annual_mode = schedule.get("annual_mode", "season" if schedule.get("season_day_id") else "fixed")
+            if day < start:
                 return None
-            try:
-                annual_date = season_day_date(season_day, day.year, self._season_settings())
-            except (ValueError, TypeError, OverflowError):
-                _LOGGER.debug("Annual seasonal day %s could not be calculated for %s", season_day_id, day.year, exc_info=True)
-                return None
+            if annual_mode == "fixed":
+                try:
+                    month, month_day = (int(part) for part in str(schedule.get("annual_date", "")).split("-", 1))
+                    annual_date = date(day.year, month, month_day)
+                except (TypeError, ValueError):
+                    # A February 29 schedule is skipped in non-leap years.
+                    return None
+            else:
+                season_day_id = schedule.get("season_day_id")
+                season_day = next((item for item in self._season_days() if item.get("id") == season_day_id), None)
+                if season_day is None:
+                    return None
+                try:
+                    annual_date = season_day_date(season_day, day.year, self._season_settings())
+                except (ValueError, TypeError, OverflowError):
+                    _LOGGER.debug("Annual seasonal day %s could not be calculated for %s", season_day_id, day.year, exc_info=True)
+                    return None
             if day != annual_date:
                 return None
         else:
