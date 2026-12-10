@@ -765,12 +765,22 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
             if(mode==='__none__'){label_actions[domain]={action:'none'};return;}
             const service=mode==='__custom__'?panel.querySelector('.label-custom-service').value.trim():mode;
             if(!service)throw new Error(this.t('validation.custom_service_required',{domain}));
-            let service_data={};
-            try{service_data=JSON.parse(panel.querySelector('.label-service-json').value||'{}');}
-            catch(e){throw new Error(this.t('validation.service_data_json',{domain}));}
-            if(!service_data||Array.isArray(service_data)||typeof service_data!=='object')throw new Error(this.t('validation.service_data_object',{domain}));
-            const preset=this.targetActions(panel.dataset.entity).find(item=>item.service===service);
-            label_actions[domain]={service,service_data,value_label:preset?.label||service};
+            const preset=this.targetActions(panel.dataset.entity,false).find(item=>item.service===service);
+            let service_data={},value_label=preset?.label||service;
+            if(mode==='__custom__'){
+              try{service_data=JSON.parse(panel.querySelector('.label-custom-json').value||'{}');}
+              catch(e){throw new Error(this.t('validation.service_data_json',{domain}));}
+              if(!service_data||Array.isArray(service_data)||typeof service_data!=='object')throw new Error(this.t('validation.service_data_object',{domain}));
+            } else if(preset?.field){
+              const control=panel.querySelector('.label-value');
+              let value=control?.value;
+              if(preset.field.type==='number')value=Number(value);
+              if(value!==undefined){
+                service_data[preset.field.key]=value;
+                value_label=preset.field.label+': '+value;
+              }
+            }
+            label_actions[domain]={service,service_data,value_label};
           });
           return {label_id,service:'homeassistant.turn_on',service_data:{},label_actions,value_label:this.t('target.label_actions')};
         }
@@ -859,7 +869,7 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
     const serviceData=JSON.stringify(t.service_data||{});
     return '<div class="target-edit" data-entity="'+esc(t.entity_id||'')+'" data-service="'+esc(service)+'" data-service-data="'+esc(serviceData)+'"><button type="button" class="remove">'+this.t('common.remove')+'</button><ha-entity-picker class="entity" label="'+this.t('entity.target')+'" placeholder="'+this.t('editor.select_entity')+'" show-entity-id></ha-entity-picker><label>'+this.t('editor.action')+'</label><select class="service"></select><div class="value-area"><input class="value" type="number" step="any" value="'+esc(value)+'"></div></div>';
   }
-  targetActions(entityId) {
+  targetActions(entityId, includeGeneric = true) {
     const domain=(entityId||'').split('.')[0];
     const attrs=this._hass.states[entityId]?.attributes||{};
     const number=(service,label,key,min,max,step,defaultValue)=>({service,label,field:{type:'number',label,key,min,max,step,defaultValue}});
@@ -920,7 +930,33 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
     if(domain==='scene') return [plain('scene.turn_on',this.t('action.activate_scene'))];
     if(domain==='script') return [plain('script.turn_on',this.t('action.run_script'))];
     if(domain==='sensor'||domain==='binary_sensor') return [];
-    return [plain('homeassistant.turn_on',this.t('action.turn_on')),plain('homeassistant.turn_off',this.t('action.turn_off'))];
+    return includeGeneric
+      ? [plain('homeassistant.turn_on',this.t('action.turn_on')),plain('homeassistant.turn_off',this.t('action.turn_off'))]
+      : [];
+  }
+  actionFieldHtml(field, stored, className='value') {
+    let control='';
+    if(field.type==='select'){
+      control='<select class="'+className+'">'+field.options.map(option=>'<option value="'+esc(option)+'" '+(String(option)===String(stored)?'selected':'')+'>'+esc(option)+'</option>').join('')+'</select>';
+    } else if(field.type==='text'){
+      control='<input class="'+className+'" type="text" value="'+esc(stored??'')+'">';
+    } else {
+      const min=Number(field.min),max=Number(field.max),step=Number(field.step)||1;
+      const useRange=Number.isFinite(min)&&Number.isFinite(max)&&max>min&&(max-min)<=10000;
+      if(useRange){
+        control='<div class="range-value"><input class="'+className+'" type="range" min="'+esc(min)+'" max="'+esc(max)+'" step="'+esc(step)+'" value="'+esc(stored??field.defaultValue??min)+'"><output>'+esc(stored??field.defaultValue??min)+'</output></div>';
+      } else {
+        control='<input class="'+className+'" type="number" min="'+esc(field.min)+'" max="'+esc(field.max)+'" step="'+esc(field.step)+'" value="'+esc(stored??'')+'">';
+      }
+    }
+    return '<label>'+esc(field.label)+'</label>'+control;
+  }
+  bindActionField(container, field, className='value') {
+    const range=container.querySelector('input[type="range"]');
+    if(!range)return;
+    const output=range.parentElement.querySelector('output');
+    const update=()=>{output.textContent=range.value+(field.key==='volume_level'?'':field.key==='temperature'?' °C':field.key==='brightness_pct'||field.key==='position'||field.key==='percentage'?' %':'');};
+    range.addEventListener('input',update);update();
   }
   renderLabelActions(row) {
     const container=row.querySelector('.label-actions');
@@ -943,7 +979,7 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
       return;
     }
     container.innerHTML='<p class="muted-note">'+this.t('target.label_action_help')+'</p>'+domains.map(domain=>{
-      const entityId=byDomain.get(domain),actions=this.targetActions(entityId),stored=saved[domain]||{action:'none'};
+      const entityId=byDomain.get(domain),actions=this.targetActions(entityId,false),stored=saved[domain]||{action:'none'};
       const isNone=stored.action==='none';
       const isPreset=!isNone&&actions.some(action=>action.service===stored.service);
       const mode=isNone?'__none__':isPreset?stored.service:'__custom__';
@@ -954,26 +990,36 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
       return '<div class="label-domain-action" data-domain="'+esc(domain)+'" data-entity="'+esc(entityId)+'">'+
         '<label>'+this.t('target.action_for_domain',{domain})+'</label>'+
         '<select class="label-domain-service">'+options+'</select>'+
+        '<div class="label-service-data" '+(mode==='__none__'?'hidden':'')+'>'+
+        '<div class="label-preset-fields"></div>'+
         '<div class="label-custom-fields" '+(mode==='__custom__'?'':'hidden')+'>'+
         '<label>'+this.t('target.service_name')+'</label><input class="label-custom-service" type="text" value="'+esc(isPreset||isNone?'':stored.service||'')+'" placeholder="'+esc(domain)+'.service">'+
-        '</div><div class="label-service-data" '+(mode==='__none__'?'hidden':'')+'>'+
-        '<label>'+this.t('target.service_data')+'</label><textarea class="label-service-json" rows="2">'+esc(serviceData)+'</textarea></div></div>';
+        '<label>'+this.t('target.service_data')+'</label><textarea class="label-custom-json" rows="2">'+esc(serviceData)+'</textarea>'+
+        '</div></div></div>';
     }).join('');
     container.querySelectorAll('.label-domain-action').forEach(panel=>{
       const select=panel.querySelector('.label-domain-service');
       const custom=panel.querySelector('.label-custom-fields');
       const data=panel.querySelector('.label-service-data');
-      const json=panel.querySelector('.label-service-json');
+      const presetFields=panel.querySelector('.label-preset-fields');
+      const customJson=panel.querySelector('.label-custom-json');
       const update=(reset=false)=>{
         const mode=select.value;
+        const action=actions.find(item=>item.service===mode);
         custom.hidden=mode!=='__custom__';
         data.hidden=mode==='__none__';
-        if(reset&&mode!=='__none__'){
-          const action=this.targetActions(panel.dataset.entity).find(item=>item.service===mode);
-          const initial=action?.field?{[action.field.key]:action.field.defaultValue}:{};
-          json.value=JSON.stringify(initial);
-          if(mode==='__custom__')panel.querySelector('.label-custom-service').value='';
+        if(mode==='__custom__'){
+          presetFields.innerHTML='';
+          if(reset){
+            panel.querySelector('.label-custom-service').value='';
+            customJson.value='{}';
+          }
+          return;
         }
+        const field=action?.field;
+        const fieldData=reset?(field?{[field.key]:field.defaultValue}:{}):(stored.service_data||{});
+        presetFields.innerHTML=field?this.actionFieldHtml(field,fieldData[field.key]??field.defaultValue,'label-value'):'';
+        if(field)this.bindActionField(presetFields,field,'label-value');
       };
       select.onchange=()=>update(true);
       update();
@@ -1020,23 +1066,8 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
     const field=selected.field;
     if(!field){valueArea.innerHTML='';return;}
     const stored=oldData&&oldData[field.key]!==undefined?oldData[field.key]:field.defaultValue;
-    let control='';
-    if(field.type==='select'){
-      control='<select class="value">'+field.options.map(option=>'<option value="'+esc(option)+'" '+(String(option)===String(stored)?'selected':'')+'>'+esc(option)+'</option>').join('')+'</select>';
-    } else if(field.type==='text'){
-      control='<input class="value" type="text" value="'+esc(stored??'')+'">';
-    } else {
-      const min=Number(field.min),max=Number(field.max),step=Number(field.step)||1;
-      const useRange=Number.isFinite(min)&&Number.isFinite(max)&&max>min&&(max-min)<=10000;
-      if(useRange){
-        control='<div class="range-value"><input class="value" type="range" min="'+esc(min)+'" max="'+esc(max)+'" step="'+esc(step)+'" value="'+esc(stored??field.defaultValue??min)+'"><output>'+esc(stored??field.defaultValue??min)+(max<=1?'':'')+'</output></div>';
-      } else {
-        control='<input class="value" type="number" min="'+esc(field.min)+'" max="'+esc(field.max)+'" step="'+esc(field.step)+'" value="'+esc(stored??'')+'">';
-      }
-    }
-    valueArea.innerHTML='<label>'+esc(field.label)+'</label>'+control;
-    const range=valueArea.querySelector('input[type="range"]');
-    if(range){const output=valueArea.querySelector('output');const update=()=>{output.textContent=range.value+(field.key==='volume_level'?'':field.key==='temperature'?' °C':field.key==='brightness_pct'||field.key==='position'||field.key==='percentage'?' %':'');};range.addEventListener('input',update);update();}
+    valueArea.innerHTML=this.actionFieldHtml(field,stored);
+    this.bindActionField(valueArea,field);
   }
   updateSuggestedScheduleName(){
     const nameInput=this.querySelector('#name');
