@@ -325,7 +325,7 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
         raise ScheduleError("Enddatum darf nicht vor dem Startdatum liegen")
 
     repeat_type = s.get("repeat_type", "weekly")
-    if repeat_type not in ("weekly", "once"):
+    if repeat_type not in ("weekly", "once", "annual"):
         raise ScheduleError("Ungültige Wiederholungsart")
     try:
         interval = int(s.get("interval_weeks", 1))
@@ -337,6 +337,14 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
         raise ScheduleError("Intervall muss zwischen 1 und 52 Wochen liegen")
     if repeat_type == "weekly" and (not weekdays or any(day not in range(7) for day in weekdays)):
         raise ScheduleError("Mindestens ein gültiger Wochentag ist erforderlich")
+    season_day_id = s.get("season_day_id")
+    if repeat_type == "annual":
+        if not isinstance(season_day_id, str) or not season_day_id.strip() or len(season_day_id) > 80:
+            raise ScheduleError("Bitte einen saisonalen Tag für die jährliche Wiederholung auswählen")
+        weekdays = []
+        interval = 1
+    else:
+        season_day_id = None
     if repeat_type == "once":
         weekdays = []
         interval = 1
@@ -398,6 +406,10 @@ def validate_schedule(data: dict[str, Any]) -> dict[str, Any]:
     s["enabled"] = bool(s.get("enabled", True))
     s["entity_enabled"] = {str(k): bool(v) for k, v in (s.get("entity_enabled") or {}).items()}
     s["repeat_type"] = repeat_type
+    if repeat_type == "annual":
+        s["season_day_id"] = season_day_id
+    else:
+        s.pop("season_day_id", None)
     s["interval_weeks"] = interval
     s["weekdays"] = sorted(set(weekdays))
     s["offset"] = offset if time_type != "fixed" else 0
