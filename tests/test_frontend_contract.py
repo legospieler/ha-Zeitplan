@@ -277,6 +277,19 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("actionArea.hidden=true", label_render)
         self.assertIn("this.renderLabelActions(row)", label_render)
 
+    def test_used_entities_includes_schedules_reached_through_effective_labels(self):
+        card = self.source.split("class ZeitplanEntitiesCard", 1)[1]
+        self.assertIn("const effectiveEntityLabels=this.data?.entity_labels||{}", card)
+        self.assertIn("if(target.label_id)", card)
+        self.assertIn("(assignedLabels||[]).includes(target.label_id)", card)
+        self.assertIn("addScheduleForEntity(entityId,schedule)", card)
+        self.assertIn("labelScheduleHint(schedule,entityId)", card)
+        self.assertIn("Label-Zeitplan: '+esc(labelNames.get(target.label_id)||target.label_id)", card)
+        self.assertIn("action.value_label||action.service||'Aktion konfiguriert'", card)
+        self.assertIn("Keine Aktion", card)
+        self.assertIn(".used-label-schedule-hint{", card)
+        self.assertIn("über Label", card)
+
     def test_label_target_overview_renders_separate_icon_cards_per_domain(self):
         label_render = self.source.split("targetValueHtml(target)", 1)[1].split(
             "liveConditionHtml(schedule)", 1
