@@ -388,6 +388,9 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("configType.includes('zeitplan-entities-card')", self.source)
         self.assertIn("form.schema.push({type:'expandable'", self.source)
         self.assertIn("name:'filter_label'", self.source)
+        self.assertNotIn("default_area", self.source)
+        self.assertIn("name:'filter_area'", self.source)
+        self.assertIn("filter_area:defaults.area||'*'", self.source)
 
 
 if __name__ == "__main__":
