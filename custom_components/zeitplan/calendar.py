@@ -1,0 +1,289 @@
+"""Read-only native Home Assistant calendar for Zeitplan schedules."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from homeassistant.components.calendar import CalendarEntity, CalendarEvent
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
+
+from .const import DOMAIN
+
+EVENT_CALENDAR_UPDATED = "zeitplan_calendar_updated"
+_EXECUTION_STATUSES = {"executed", "error", "skipped"}
+_EVENT_DURATION = timedelta(minutes=1)
+
+
+def _utc(value: datetime) -> datetime:
+    """Compare aware datetimes on the timeline, including DST folds."""
+    return value.astimezone(timezone.utc)
+
+
+def _local_datetime(value: Any) -> datetime | None:
+    """Parse a stored timestamp and normalize it to Home Assistant local time."""
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str):
+        parsed = dt_util.parse_datetime(value)
+    else:
+        return None
+    if parsed is None:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt_util.now().tzinfo)
+    return dt_util.as_local(parsed)
+
+
+def _occurrence_history(
+    history: list[dict[str, Any]], schedule_id: str, due: datetime
+) -> list[dict[str, Any]]:
+    """Return execution records for exactly one occurrence, excluding audit entries."""
+    matches = []
+    for item in history:
+        if item.get("schedule_id") != schedule_id:
+            continue
+        if item.get("status") not in _EXECUTION_STATUSES:
+            continue
+        if item.get("event_type", "execution") == "audit":
+            continue
+        recorded_at = _local_datetime(item.get("at"))
+        if recorded_at is not None and _utc(recorded_at) == _utc(due):
+            matches.append(item)
+    return matches
+
+
+def _execution_label(records: list[dict[str, Any]], *, past: bool) -> str:
+    """Summarize execution records without treating missing evidence as failure."""
+    if not past:
+        return "Geplant – Bedingungen werden zum Ausführungszeitpunkt geprüft."
+    if not records:
+        return (
+            "Kein Ausführungsnachweis vorhanden. Das bedeutet nicht zwingend, "
+            "dass der Termin nicht ausgeführt wurde; beispielsweise kann Home "
+            "Assistant nicht verfügbar gewesen sein oder der Protokolleintrag "
+            "bereits gemäß Aufbewahrung gelöscht worden sein."
+        )
+
+    statuses = [item.get("status") for item in records]
+    executed = statuses.count("executed")
+    skipped = statuses.count("skipped")
+    errors = statuses.count("error")
+    if executed and (skipped or errors):
+        result = "Teilweise ausgeführt"
+    elif executed:
+        result = "Ausgeführt"
+    elif errors:
+        result = "Fehler"
+    else:
+        result = "Nicht ausgeführt"
+
+    messages = [str(item.get("message", "")).strip() for item in records]
+    details = "; ".join(message for message in messages if message)
+    return f"{result}. " + (details if details else "Details im Ausführungsprotokoll.")
+
+
+class ZeitplanCalendar(CalendarEntity):
+    """Expose Zeitplan occurrences without calendar write capabilities."""
+
+    _attr_name = "HA-Zeitplan"
+    _attr_unique_id = "ha_zeitplan_calendar"
+    _attr_icon = "mdi:calendar-clock"
+    _attr_supported_features = 0
+
+    def __init__(self, entry: ConfigEntry) -> None:
+        super().__init__()
+        self._entry_id = entry.entry_id
+
+    @property
+    def _data(self) -> dict[str, Any]:
+        return self.hass.data.get(DOMAIN, {}).get(self._entry_id, {})
+
+    def _event_description(
+        self, schedule: dict[str, Any], records: list[dict[str, Any]], *, past: bool
+    ) -> str:
+        """Build a useful description from the schedule and its configured targets."""
+        lines = [_execution_label(records, past=past)]
+        description = schedule.get("description")
+        if isinstance(description, str) and description.strip():
+            lines.append(description.strip())
+
+        targets = []
+        for target in schedule.get("targets", []):
+            if not isinstance(target, dict):
+                continue
+            entity_id = target.get("entity_id")
+            label_id = target.get("label_id")
+            if isinstance(entity_id, str) and entity_id:
+                state = self.hass.states.get(entity_id)
+                friendly_name = (
+                    state.attributes.get("friendly_name", entity_id)
+                    if state is not None else entity_id
+                )
+                targets.append(str(friendly_name))
+            elif isinstance(label_id, str) and label_id:
+                targets.append(f"Label: {label_id}")
+        if targets:
+            lines.append("Ziele: " + ", ".join(dict.fromkeys(targets)))
+
+        if schedule.get("condition"):
+            lines.append(
+                "Bedingungen werden für die tatsächliche Ausführung "
+                "zum Terminzeitpunkt ausgewertet."
+            )
+        if records:
+            lines.append(
+                "Ausführungsdetails und Benutzerinformationen stehen "
+                "im HA-Zeitplan-Ausführungsprotokoll."
+            )
+        return "\n".join(lines)
+
+    def _calendar_events(
+        self, start_date: datetime, end_date: datetime
+    ) -> list[CalendarEvent]:
+        """Build calendar events from the existing 0.6.0 schedule and history data."""
+        data = self._data
+        engine = data.get("engine")
+        if engine is None:
+            return []
+
+        start = dt_util.as_local(start_date)
+        end = dt_util.as_local(end_date)
+        if _utc(end) <= _utc(start):
+            return []
+
+        schedules = data.get("schedules", [])
+        history = data.get("history", [])
+        now = dt_util.now()
+        range_start_utc, range_end_utc = _utc(start), _utc(end)
+        events: dict[tuple[str, datetime], CalendarEvent] = {}
+        active_ids = {str(item.get("id")) for item in schedules if item.get("id")}
+
+        # A one-minute marker can only overlap the query from the preceding
+        # local date. The scheduler resolves recurrence, annual dates, seasons,
+        # solar times and DST using the same 0.6.0 model as actual execution.
+        current_day = start.date() - timedelta(days=1)
+        while current_day <= end.date():
+            for schedule in schedules:
+                schedule_id = str(schedule.get("id") or "")
+                if not schedule_id:
+                    continue
+                # Excluded dates represent individually suspended occurrences.
+                # They are not emitted as active calendar events.
+                if current_day.isoformat() in schedule.get("excluded_dates", []):
+                    continue
+                due = engine.due_for_day(schedule, current_day)
+                if due is None:
+                    continue
+
+                due_utc = _utc(due)
+                event_end = (due_utc + _EVENT_DURATION).astimezone(due.tzinfo)
+                event_end_utc = _utc(event_end)
+                if due_utc >= range_end_utc or event_end_utc <= range_start_utc:
+                    continue
+
+                records = _occurrence_history(history, schedule_id, due)
+                past = due_utc < _utc(now)
+                description = self._event_description(schedule, records, past=past)
+                if not schedule.get("enabled", True):
+                    description = "Zeitplan ist deaktiviert.\n" + description
+
+                events[(schedule_id, due_utc)] = CalendarEvent(
+                    start=due,
+                    end=event_end,
+                    summary=str(schedule.get("name") or "Zeitplan"),
+                    description=description,
+                    uid=f"zeitplan:{schedule_id}:{due.isoformat()}",
+                )
+            current_day += timedelta(days=1)
+
+        # Deleted schedules can only be reconstructed from retained execution
+        # records. The 0.6.0 history schema stores the name, occurrence timestamp,
+        # status and affected entity IDs; no extra persistent data is introduced.
+        deleted: dict[tuple[str, datetime], list[dict[str, Any]]] = {}
+        for item in history:
+            schedule_id = str(item.get("schedule_id") or "")
+            if not schedule_id or schedule_id in active_ids:
+                continue
+            if item.get("status") not in _EXECUTION_STATUSES:
+                continue
+            if item.get("event_type", "execution") == "audit":
+                continue
+            due = _local_datetime(item.get("at"))
+            if due is None:
+                continue
+            due_utc = _utc(due)
+            if due_utc >= range_end_utc or due_utc > _utc(now):
+                continue
+            deleted.setdefault((schedule_id, due_utc), []).append(item)
+
+        for (schedule_id, due_utc), records in deleted.items():
+            due = _local_datetime(records[0].get("at"))
+            if due is None:
+                continue
+            event_end = (due_utc + _EVENT_DURATION).astimezone(due.tzinfo)
+            if _utc(event_end) <= range_start_utc:
+                continue
+            first = records[0]
+            description = "Zeitplan wurde gelöscht. " + _execution_label(records, past=True)
+            entity_ids = sorted({
+                entity_id
+                for record in records
+                for entity_id in (
+                    record.get("entity_ids", [])
+                    if isinstance(record.get("entity_ids", []), list)
+                    else []
+                )
+                if isinstance(entity_id, str)
+            })
+            if entity_ids:
+                description += "\nZiele: " + ", ".join(entity_ids)
+            events[(schedule_id, due_utc)] = CalendarEvent(
+                start=due,
+                end=event_end,
+                summary=f"{first.get('name') or 'Zeitplan'} (gelöscht)",
+                description=description,
+                uid=f"zeitplan:{schedule_id}:{due.isoformat()}",
+            )
+
+        return sorted(events.values(), key=lambda event: _utc(event.start_datetime_local))
+
+    @property
+    def event(self) -> CalendarEvent | None:
+        """Return the next upcoming or currently active occurrence."""
+        now = dt_util.now()
+        events = self._calendar_events(now - timedelta(days=1), now + timedelta(days=400))
+        return next(
+            (event for event in events if _utc(event.end_datetime_local) > _utc(now)),
+            None,
+        )
+
+    async def async_get_events(
+        self,
+        hass: HomeAssistant,
+        start_date: datetime,
+        end_date: datetime,
+    ) -> list[CalendarEvent]:
+        """Return schedule occurrences for the requested calendar range."""
+        return self._calendar_events(start_date, end_date)
+
+    async def async_added_to_hass(self) -> None:
+        """Refresh calendar subscribers whenever Zeitplan data is persisted."""
+        await super().async_added_to_hass()
+
+        @callback
+        def handle_update(_event: Any) -> None:
+            self.async_write_ha_state()
+
+        self.async_on_remove(self.hass.bus.async_listen(EVENT_CALENDAR_UPDATED, handle_update))
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the read-only Zeitplan calendar entity."""
+    async_add_entities([ZeitplanCalendar(entry)])
