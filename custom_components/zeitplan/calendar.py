@@ -183,6 +183,8 @@ class ZeitplanCalendar(CalendarEntity):
         self._entry_id = entry.entry_id
         self._visible_events: list[CalendarEvent] = []
         self._visibility_initialized = False
+        self._condition_state_unsub = None
+        self._condition_listener_entities: set[str] = set()
 
     def _condition_entities(self) -> set[str]:
         """Collect entities whose state can change calendar visibility."""
@@ -372,6 +374,25 @@ class ZeitplanCalendar(CalendarEntity):
             else:
                 visible.append(event)
         return visible
+
+    def _subscribe_condition_state_changes(self) -> None:
+        """Track the currently configured condition entities, refreshing after edits."""
+        entity_ids = self._condition_entities()
+        if entity_ids == self._condition_listener_entities:
+            return
+        if self._condition_state_unsub is not None:
+            self._condition_state_unsub()
+            self._condition_state_unsub = None
+        self._condition_listener_entities = entity_ids
+        if entity_ids:
+            self._condition_state_unsub = async_track_state_change_event(
+                self.hass, entity_ids, self._handle_condition_state_change
+            )
+            self.async_on_remove(self._condition_state_unsub)
+
+    @callback
+    def _handle_condition_state_change(self, _event: Any) -> None:
+        self.hass.async_create_task(self._async_refresh_event_state())
 
     async def _async_refresh_event_state(self) -> None:
         """Refresh the entity's next-event state after condition or schedule changes."""
@@ -565,16 +586,11 @@ class ZeitplanCalendar(CalendarEntity):
 
         @callback
         def handle_update(_event: Any) -> None:
+            self._subscribe_condition_state_changes()
             self.hass.async_create_task(self._async_refresh_event_state())
 
         self.async_on_remove(self.hass.bus.async_listen(EVENT_CALENDAR_UPDATED, handle_update))
-        condition_entities = self._condition_entities()
-        if condition_entities:
-            self.async_on_remove(
-                async_track_state_change_event(
-                    self.hass, condition_entities, handle_update
-                )
-            )
+        self._subscribe_condition_state_changes()
         self.hass.async_create_task(self._async_refresh_event_state())
 
 
