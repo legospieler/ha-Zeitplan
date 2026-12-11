@@ -18,6 +18,7 @@ class ThemeIntegrationTests(unittest.TestCase):
 
     def test_semantic_theme_colors_have_legacy_fallbacks(self):
         expected = (
+            "--ha-color-fill-primary-loud-resting",
             "--ha-color-fill-primary-normal-resting",
             "--ha-color-fill-success-loud-resting",
             "--ha-color-fill-warning-loud-resting",
@@ -37,9 +38,7 @@ class ThemeIntegrationTests(unittest.TestCase):
 
     def test_typography_tokens_cover_body_heading_sizes_and_weights(self):
         expected = (
-            "--ha-font-body",
             "--ha-font-family-body",
-            "--ha-font-heading",
             "--ha-font-family-heading",
             "--ha-font-size-xs",
             "--ha-font-size-s",
@@ -47,6 +46,9 @@ class ThemeIntegrationTests(unittest.TestCase):
             "--ha-font-size-l",
             "--ha-font-size-xl",
             "--ha-font-size-2xl",
+            "--ha-font-weight-body",
+            "--ha-font-weight-heading",
+            "--ha-font-weight-action",
             "--ha-font-weight-normal",
             "--ha-font-weight-medium",
             "--ha-font-weight-bold",
@@ -58,6 +60,7 @@ class ThemeIntegrationTests(unittest.TestCase):
                 self.assertIn(token, self.source)
         self.assertIn("font-family:var(--zp-font-body)", self.source)
         self.assertIn("font-family:var(--zp-font-heading)", self.source)
+        self.assertNotIn("--ha-font-body,var(--ha-font-family-body", self.source)
 
     def test_domain_state_colors_are_used_by_target_renderers(self):
         expected = (
@@ -67,17 +70,34 @@ class ThemeIntegrationTests(unittest.TestCase):
             "--state-fan-active-color",
             "--state-media_player-active-color",
             "--state-lock-locked-color",
-            "--state-climate-heat-color",\n            "--state-climate-cool-color",\n            "--state-climate-auto-color",\n            "--state-climate-dry-color",\n            "--state-climate-fan_only-color",\n            "--state-climate-heat_cool-color",\n            "--state-inactive-color",\n            "--state-lock-unlocked-color",
+            "--state-lock-unlocked-color",
+            "--state-inactive-color",
+            "--state-climate-heat-color",
+            "--state-climate-cool-color",
+            "--state-climate-auto-color",
+            "--state-climate-dry-color",
+            "--state-climate-fan_only-color",
+            "--state-climate-heat_cool-color",
+            "--state-humidifier-on-color",
+            "--state-vacuum-active-color",
+            "--state-siren-active-color",
+            "--state-valve-active-color",
         )
         for token in expected:
             with self.subTest(token=token):
                 self.assertIn(token, self.source)
-        self.assertGreaterEqual(
-            self.source.count("domain-'+domain"),
-            2,
-        )
-        self.assertIn(".used-target-value.domain-light", self.source)
-        self.assertIn(".used-target-value.domain-lock", self.source)\n        self.assertIn(".domain-climate.hvac-heat", self.source)\n        self.assertIn(".domain-climate.hvac-cool", self.source)\n        self.assertIn("target-off", self.source)
+        self.assertGreaterEqual(self.source.count("domain-'+domain"), 2)
+        for selector in (
+            ".used-target-value.domain-light",
+            ".used-target-value.domain-lock",
+            ".domain-climate.hvac-heat",
+            ".domain-climate.hvac-cool",
+            ".used-target-value.domain-humidifier",
+            ".used-target-value.domain-vacuum",
+        ):
+            with self.subTest(selector=selector):
+                self.assertIn(selector, self.source)
+        self.assertIn("target-off", self.source)
 
     def test_dialog_backdrop_uses_theme_token_with_safe_fallback(self):
         self.assertIn("--ha-dialog-backdrop-color", self.source)
