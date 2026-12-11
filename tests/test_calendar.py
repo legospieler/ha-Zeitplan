@@ -243,8 +243,8 @@ class CalendarTests(unittest.TestCase):
         self.assertIn("UND:", rendered)
         self.assertIn("ODER:", rendered)
         self.assertIn("Urlaubsmodus darf nicht aktiv sein", rendered)
-        self.assertIn("night muss eingeschaltet sein", rendered)
-        self.assertIn("mode muss den Zustand „eco“ haben", rendered)
+        self.assertIn("Night muss eingeschaltet sein", rendered)
+        self.assertIn("Mode muss den Zustand „eco“ haben", rendered)
 
     def test_zone_condition_shows_all_zones_and_inversion(self):
         condition = {
