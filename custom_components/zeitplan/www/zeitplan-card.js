@@ -208,6 +208,7 @@ class ZeitplanCard extends HTMLElement {
     });
   }
   stateName(id) { return this._hass.states[id]?.attributes?.friendly_name || id; }
+  domainLabel(domain) { const key='component.'+domain+'.entity_component._.name';const localized=this._hass?.localize?.(key);return localized&&localized!==key?localized:domain; }
   entityCategory(id) {
     const domain=id.split('.')[0];
     if(domain==='light') return 'light';
