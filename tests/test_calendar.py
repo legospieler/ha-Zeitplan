@@ -152,7 +152,8 @@ class CalendarTests(unittest.TestCase):
                 ("pool", self.future.date()): self.future,
             }),
         }
-        entity = calendar_module.ZeitplanCalendar(FakeHass(data), types.SimpleNamespace(entry_id="entry-1"))
+        entity = calendar_module.ZeitplanCalendar(types.SimpleNamespace(entry_id="entry-1"))
+        entity.hass = FakeHass(data)
         return entity
 
     def test_past_occurrence_without_log_is_not_claimed_as_not_executed(self):
