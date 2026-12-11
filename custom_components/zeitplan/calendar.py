@@ -165,12 +165,16 @@ class ZeitplanCalendar(CalendarEntity):
                     records = _occurrence_history(history, schedule_id, due)
                     past = due < now
                     excluded = current_day.isoformat() in schedule.get("excluded_dates", [])
-                    if excluded:
+                    if past:
+                        # Historical outcomes come only from execution records.
+                        # Current enabled/excluded settings cannot rewrite the past.
+                        description = _execution_label(records, past=True)
+                    elif excluded:
                         description = "Einzeltermin wurde in HA-Zeitplan ausgesetzt."
                     elif not schedule.get("enabled", True):
                         description = "Zeitplan ist deaktiviert."
                     else:
-                        description = _execution_label(records, past=past)
+                        description = _execution_label(records, past=False)
                     if schedule.get("condition"):
                         description += (
                             "\nBedingungen werden für die tatsächliche Ausführung "
