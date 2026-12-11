@@ -14,6 +14,12 @@ class CalendarOptionTests(unittest.TestCase):
         self.assertIn('vol.Optional(\n                    "calendar_enabled",', flow)
         self.assertIn('default=self.config_entry.options.get("calendar_enabled", True)', flow)
 
+    def test_options_flow_uses_home_assistant_read_only_config_entry_property(self):
+        flow = (INTEGRATION / "config_flow.py").read_text(encoding="utf-8")
+        self.assertIn("return ZeitplanOptionsFlow()", flow)
+        self.assertNotIn("def __init__(self, config_entry)", flow)
+        self.assertNotIn("self.config_entry =", flow)
+
     def test_calendar_platform_is_only_forwarded_when_enabled(self):
         source = (INTEGRATION / "__init__.py").read_text(encoding="utf-8")
         platform_helper = source.split("def _platforms_for_entry", 1)[1].split(
