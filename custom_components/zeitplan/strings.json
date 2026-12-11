@@ -9,5 +9,16 @@
     "abort": {
       "already_configured": "ha-Zeitplan is already configured."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "HA-Zeitplan-Einstellungen",
+        "description": "Lege fest, welche optionalen Entitäten die Integration bereitstellt.",
+        "data": {
+          "calendar_enabled": "Kalenderentität aktivieren"
+        }
+      }
+    }
   }
 }
