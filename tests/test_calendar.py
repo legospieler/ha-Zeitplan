@@ -275,7 +275,7 @@ class CalendarTests(unittest.TestCase):
             schedules=[schedule],
             occurrences={("dst", due.date()): due},
         )
-        events = entity.events_for(entity, due) if False else self.events_for(entity, due)
+        events = self.events_for(entity, due)
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0].end.astimezone(BERLIN),
                          datetime(2026, 3, 29, 3, 0, tzinfo=BERLIN))
@@ -316,8 +316,8 @@ class CalendarTests(unittest.TestCase):
             self.future - timedelta(minutes=1),
             datetime(2027, 4, 6, 0, 0, tzinfo=BERLIN),
         )
-        self.assertEqual({event.summary for event in events},
-                         {"Poolpumpe"})
+        self.assertEqual(len(events), 3)
+        self.assertEqual({event.summary for event in events}, {"Poolpumpe"})
         # The calendar asks the 0.6.0 engine for each schedule/date; it does not
         # implement a second recurrence or annual-date calculation.
         called_ids = {schedule_id for schedule_id, _day in entity._data["engine"].calls}
