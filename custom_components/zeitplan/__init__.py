@@ -29,7 +29,7 @@ from .season_days import (DEFAULT_GERMAN_SEASON_DAYS, DEFAULT_ISLAMIC_SEASON_DAY
 _LOGGER = logging.getLogger(__name__)
 SWITCH_PLATFORM = "switch"
 CALENDAR_PLATFORM = "calendar"
-ALL_PLATFORMS: list[str] = [SWITCH_PLATFORM, CALENDAR_PLATFORM]
+PLATFORMS: list[str] = [SWITCH_PLATFORM, CALENDAR_PLATFORM]
 
 
 def _platforms_for_entry(entry: ConfigEntry) -> list:
@@ -1468,7 +1468,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Block WebSocket calls before platform teardown starts. Restore availability
         # if Home Assistant refuses the unload.
         entry_data["websocket_active"] = False
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, ALL_PLATFORMS)
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if not unload_ok:
         if entry_data is not None:
             entry_data["websocket_active"] = True
