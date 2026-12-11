@@ -58,6 +58,8 @@ def install_home_assistant_stubs():
     helpers = types.ModuleType("homeassistant.helpers")
     entity_platform = types.ModuleType("homeassistant.helpers.entity_platform")
     entity_platform.AddEntitiesCallback = object
+    event_helper = types.ModuleType("homeassistant.helpers.event")
+    event_helper.async_track_state_change_event = lambda hass, entity_ids, callback: (lambda: None)
 
     util = types.ModuleType("homeassistant.util")
     dt_util = types.ModuleType("homeassistant.util.dt")
@@ -79,6 +81,7 @@ def install_home_assistant_stubs():
         "homeassistant.core": core,
         "homeassistant.helpers": helpers,
         "homeassistant.helpers.entity_platform": entity_platform,
+        "homeassistant.helpers.event": event_helper,
         "homeassistant.util": util,
         "homeassistant.util.dt": dt_util,
         "zeitplan_calendar_test_package": package,
