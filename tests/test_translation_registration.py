@@ -32,11 +32,10 @@ class TranslationRegistrationTests(unittest.TestCase):
         translations_guard = self.integration.index(
             'if not domain_data.get("translations_registered"):'
         )
-        frontend_guard_end = self.integration.index(
-            '    _register_frontend_module(hass, domain_data)', frontend_guard
-        )
-        self.assertLess(frontend_guard, translations_guard)
-        self.assertLess(frontend_guard_end, translations_guard)
+        frontend_block = self.integration[frontend_guard:translations_guard]
+        self.assertIn('domain_data["frontend_registered"] = True', frontend_block)
+        self.assertNotIn('translations/de.json', frontend_block)
+        self.assertNotIn('translations/en.json', frontend_block)
 
     def test_card_and_editor_fetch_the_registered_translation_urls(self):
         self.assertIn("fetch(`/zeitplan/translations/${locale}.json`)", self.card)
