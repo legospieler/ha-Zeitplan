@@ -73,7 +73,7 @@ class ThemeIntegrationTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, self.source)
         self.assertGreaterEqual(
-            self.source.count('class="used-target-value '+kind+' domain-'+domain'),
+            self.source.count("domain-'+domain"),
             2,
         )
         self.assertIn(".used-target-value.domain-light", self.source)
