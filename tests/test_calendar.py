@@ -236,7 +236,7 @@ class CalendarTests(unittest.TestCase):
         )
         self.assertIn("Bedingungen:", description)
         self.assertIn("Alex muss zu Hause sein", description)
-        self.assertNotIn("aktuell", description)
+        self.assertIn("aktuell verfügbaren Zustände", description)
         self.assertNotIn("zu Hause sein (aktuell", description)
 
     def test_nested_and_or_groups_are_preserved_in_condition_description(self):
