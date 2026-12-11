@@ -472,6 +472,29 @@ class CalendarConditionVisibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(events), 1)
         self.assertIn("(deaktiviert)", events[0].summary)
 
+
+    async def test_past_events_are_not_re_evaluated_against_current_conditions(self):
+        from unittest.mock import patch
+
+        schedule = dict(
+            self.base.schedule,
+            condition={"type": "vacation", "vacation_mode": "during"},
+        )
+        entity = self.base.entity(schedules=[schedule])
+        event = self.base.events_for(entity, self.base.past)[0]
+
+        async def false_condition(*args, **kwargs):
+            return False, "Urlaubsmodus ist inaktiv"
+
+        with patch.object(self.model, "async_condition_matches", false_condition):
+            events = await entity._filter_visible_events(
+                [event],
+                self.base.past - timedelta(days=1),
+                self.base.past + timedelta(days=1),
+            )
+        self.assertEqual(len(events), 1)
+        self.assertNotIn("(deaktiviert)", events[0].summary)
+
     async def test_unknown_condition_state_remains_visible_without_false_classification(self):
         events = await self._filter(
             {"type": "vacation", "vacation_mode": "during"},
