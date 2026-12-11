@@ -14,9 +14,16 @@
     "step": {
       "init": {
         "title": "HA-Zeitplan-Einstellungen",
-        "description": "Lege fest, welche optionalen Entitäten die Integration bereitstellt.",
+        "description": "Lege fest, welche optionalen Entitäten die Integration bereitstellt und wann Termine im Kalender angezeigt werden.",
         "data": {
-          "calendar_enabled": "Kalenderentität aktivieren"
+          "calendar_enabled": "Kalenderentität aktivieren",
+          "calendar_show_vacation_when_false": "Termin trotz nicht erfülltem Urlaubsmodus anzeigen",
+          "calendar_show_home_when_false": "Termin trotz nicht erfüllter Anwesenheitsbedingung anzeigen",
+          "calendar_show_away_when_false": "Termin trotz nicht erfüllter Abwesenheitsbedingung anzeigen",
+          "calendar_show_zone_when_false": "Termin trotz nicht erfüllter Zonenbedingung anzeigen",
+          "calendar_show_binary_when_false": "Termin trotz nicht erfülltem binären Zustand anzeigen",
+          "calendar_show_state_when_false": "Termin trotz nicht erfülltem Entitätszustand anzeigen",
+          "calendar_show_calendar_when_false": "Termin trotz nicht erfüllter Kalenderbedingung anzeigen"
         }
       }
     }
