@@ -323,6 +323,11 @@ class ZeitplanCalendar(CalendarEntity):
         calendar_cache: dict[str, list[dict[str, Any]]] = {}
         visible: list[CalendarEvent] = []
         for event in events:
+            # Historical entries are immutable records: never re-evaluate them
+            # against today's live condition states.
+            if _utc(event.end_datetime_local) <= _utc(dt_util.now()):
+                visible.append(event)
+                continue
             uid_parts = str(event.uid or "").split(":", 2)
             schedule = schedules.get(uid_parts[1]) if len(uid_parts) > 1 else None
             condition = schedule.get("condition") if schedule else None
