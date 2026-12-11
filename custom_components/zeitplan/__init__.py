@@ -27,7 +27,7 @@ from .scheduler import ScheduleEngine
 from .season_days import (DEFAULT_GERMAN_SEASON_DAYS, DEFAULT_ISLAMIC_SEASON_DAYS, normalize_season_days, normalize_season_settings, season_day_date, validate_season_day)
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS: list[str] = ["switch"]
+PLATFORMS: list[str] = ["switch", "calendar"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.6.0.js"
@@ -388,6 +388,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "roles_enabled": data["roles_enabled"],
             }
             await store.async_save(payload)
+            # Keep native calendar subscribers in sync with schedule and execution changes.
+            hass.bus.async_fire("zeitplan_calendar_updated")
 
     pruned_history = prune_history_entries(data["history"], data["history_retention_days"])
     history_was_pruned = len(pruned_history) != len(data["history"])
