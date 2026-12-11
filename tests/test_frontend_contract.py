@@ -160,7 +160,7 @@ class FrontendContractTests(unittest.TestCase):
     def test_execution_log_error_and_conflict_statuses_are_red(self):
         self.assertIn('class="history-status', self.source)
         self.assertIn("['error','conflict'].includes(h.status)?'is-critical':''", self.source)
-        self.assertIn(".history-status.is-critical{color:var(--error-color)", self.source)
+        self.assertIn(".history-status.is-critical{color:var(--zp-error-color)", self.source)
 
     def test_execution_log_card_has_a_bounded_scroll_area(self):
         self.assertIn(".history-section{max-height:520px;overflow-y:auto", self.source)
