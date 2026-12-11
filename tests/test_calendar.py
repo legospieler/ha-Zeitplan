@@ -307,7 +307,7 @@ class CalendarTests(unittest.TestCase):
                  annual_mode="season", season_day_id="easter", targets=[]),
         ]
         occurrences = {
-            ("series", weekly_day): datetime.combine(weekly_day, datetime.min.time(), BERLIN),
+            ("series", weekly_day): datetime(weekly_day.year, weekly_day.month, weekly_day.day, 12, 0, tzinfo=BERLIN),
             ("annual-fixed", annual_fixed_day): datetime(2027, 1, 1, 8, 0, tzinfo=BERLIN),
             ("annual-seasonal", annual_seasonal_day): datetime(2027, 4, 5, 8, 0, tzinfo=BERLIN),
         }
