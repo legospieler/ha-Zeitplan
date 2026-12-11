@@ -388,7 +388,13 @@ class ZeitplanCalendar(CalendarEntity):
             self._condition_state_unsub = async_track_state_change_event(
                 self.hass, entity_ids, self._handle_condition_state_change
             )
-            self.async_on_remove(self._condition_state_unsub)
+
+    def _unsubscribe_condition_state_changes(self) -> None:
+        """Stop listening to condition entities when the calendar is unloaded."""
+        if self._condition_state_unsub is not None:
+            self._condition_state_unsub()
+            self._condition_state_unsub = None
+        self._condition_listener_entities = set()
 
     @callback
     def _handle_condition_state_change(self, _event: Any) -> None:
@@ -590,6 +596,7 @@ class ZeitplanCalendar(CalendarEntity):
             self.hass.async_create_task(self._async_refresh_event_state())
 
         self.async_on_remove(self.hass.bus.async_listen(EVENT_CALENDAR_UPDATED, handle_update))
+        self.async_on_remove(self._unsubscribe_condition_state_changes)
         self._subscribe_condition_state_changes()
         self.hass.async_create_task(self._async_refresh_event_state())
 
