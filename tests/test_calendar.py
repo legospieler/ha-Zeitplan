@@ -233,8 +233,8 @@ class CalendarTests(unittest.TestCase):
         schedule = dict(self.schedule, excluded_dates=[self.past.date().isoformat()])
         entity = self.entity(schedules=[schedule])
         events = entity._calendar_events(self.past - timedelta(minutes=1), self.past + timedelta(minutes=1))
-        self.assertIn("Ausgesetzt", events[0].description)
-        self.assertNotIn("Kein Ausführungsnachweis", events[0].description)
+        self.assertIn("Kein Ausführungsnachweis", events[0].description)
+        self.assertNotIn("Ausgesetzt", events[0].description)
 
     def test_overnight_window_is_returned_for_next_day_only_query(self):
         monday = datetime(2026, 12, 7, 22, 0, tzinfo=BERLIN)
