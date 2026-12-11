@@ -1,3 +1,4 @@
+import json
 import re
 import unittest
 from pathlib import Path
@@ -413,6 +414,44 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("floors:allowEntityTargets?this.selectedChecks('role-floors'):(role.floors||[])", self.source)
         self.assertIn("areas:allowEntityTargets?this.selectedChecks('role-areas'):(role.areas||[])", self.source)
         self.assertIn("types:allowEntityTargets?this.selectedChecks('role-types'):(role.types||[])", self.source)
+
+
+    def test_filter_labels_are_translated_in_cards_picker_and_card_editor(self):
+        for locale in ("de", "en"):
+            translations = json.loads(
+                (JS.parents[0] / "translations" / f"{locale}.json").read_text(encoding="utf-8")
+            )
+            for key in (
+                "filter.entity", "filter.all_entities", "filter.status", "filter.all",
+                "filter.type", "filter.all_types", "filter.area", "filter.all_areas",
+                "filter.floor", "filter.all_floors", "filter.group", "filter.all_groups",
+                "filter.no_group", "picker.category.all", "picker.category.light",
+                "picker.category.switch", "picker.category.cover", "picker.category.climate",
+                "picker.category.fan", "picker.category.sensor",
+                "picker.category.media_player", "picker.category.other",
+            ):
+                with self.subTest(locale=locale, key=key):
+                    self.assertTrue(translations.get(key))
+
+        entities_card = self.source.split("class ZeitplanEntitiesCard", 1)[1].split(
+            "if(!customElements.get('zeitplan-entities-card'))", 1
+        )[0]
+        self.assertIn("this.t('filter.entity')", entities_card)
+        self.assertIn("this.t('filter.all_entities')", entities_card)
+        self.assertIn("this.t('filter.all_types')", entities_card)
+        self.assertNotIn("<label>Entität <select id=\\"used-entity\\"", entities_card)
+        self.assertNotIn("<label>Status <select id=\\"used-status\\"", entities_card)
+        self.assertNotIn("<label>Typ <select id=\\"used-type\\"", entities_card)
+        self.assertIn("this.t('picker.category.light')", self.source)
+        self.assertIn("this.t('filter.no_group')", self.source)
+        self.assertIn("domainLabel(domain)", self.source)
+        self.assertIn("this._hass?.localize?.(key)", self.source)
+
+    def test_card_editor_translates_filter_domain_names_with_home_assistant_localization(self):
+        editor = self.source.split("class ZeitplanCardEditor", 1)[1]
+        self.assertIn("this._hass.localize?.(key)", editor)
+        self.assertIn("component.'+value+'.entity_component._.name", editor)
+        self.assertIn("label:localized&&localized!==key?localized", editor)
 
 
 if __name__ == "__main__":
