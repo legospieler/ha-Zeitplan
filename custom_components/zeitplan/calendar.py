@@ -152,14 +152,17 @@ def _condition_lines(
         calendar_name = entity_name(calendar_id)
         if node.get("calendar_match", "any") == "title":
             search = str(node.get("calendar_title", "")).strip()
-            match = f"einen Termin mit „{search}“ im Titel enthalten"
+            label = (
+                f"Kalender {calendar_name} darf keinen Termin mit „{search}“ im Titel enthalten"
+                if node.get("invert", False)
+                else f"Kalender {calendar_name} muss einen Termin mit „{search}“ im Titel enthalten"
+            )
         else:
-            match = "einen Termin zum Ausführungszeitpunkt enthalten"
-        label = (
-            f"Kalender {calendar_name} darf {match} nicht"
-            if node.get("invert", False)
-            else f"Kalender {calendar_name} muss {match}"
-        )
+            label = (
+                f"Kalender {calendar_name} darf zum Ausführungszeitpunkt keinen Termin enthalten"
+                if node.get("invert", False)
+                else f"Kalender {calendar_name} muss zum Ausführungszeitpunkt einen Termin enthalten"
+            )
     else:
         label = f"Unbekannter Bedingungstyp ({kind or 'nicht angegeben'})"
 
