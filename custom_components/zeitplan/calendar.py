@@ -85,6 +85,90 @@ def _execution_label(records: list[dict[str, Any]], *, past: bool) -> str:
     return f"{result}. " + (details if details else "Details im Ausführungsprotokoll.")
 
 
+def _condition_lines(
+    hass: HomeAssistant, node: Any, depth: int = 0
+) -> list[str]:
+    """Describe configured conditions without reading or exposing live states."""
+    indent = " " * depth
+    if not isinstance(node, dict):
+        return [f"{indent}Ungültige Bedingung"]
+
+    operator = node.get("operator")
+    if operator in ("and", "or"):
+        children = node.get("children")
+        if not isinstance(children, list) or not children:
+            return [f"{indent}Leere {'UND' if operator == 'and' else 'ODER'}-Gruppe"]
+        lines = [f"{indent}{'UND' if operator == 'and' else 'ODER'}:"]
+        for child in children:
+            lines.extend(_condition_lines(hass, child, depth + 2))
+        return lines
+
+    def entity_name(entity_id: Any) -> str:
+        if not isinstance(entity_id, str) or not entity_id:
+            return "Unbekannte Entität"
+        state = hass.states.get(entity_id)
+        if state is not None:
+            friendly_name = state.attributes.get("friendly_name")
+            if isinstance(friendly_name, str) and friendly_name.strip():
+                return friendly_name.strip()
+        object_id = entity_id.split(".", 1)[-1]
+        return object_id.replace("_", " ").strip().capitalize() or entity_id
+
+    kind = node.get("type")
+    if kind == "vacation":
+        requirement = (
+            "muss aktiv sein"
+            if node.get("vacation_mode", "during") == "during"
+            else "darf nicht aktiv sein"
+        )
+        label = f"Urlaubsmodus {requirement}"
+    elif kind == "binary":
+        entity_id = node.get("entity_id")
+        inverted = bool(node.get("invert", False)) or node.get("state", "on") == "off"
+        expected = "ausgeschaltet" if inverted else "eingeschaltet"
+        label = f"{entity_name(entity_id)} muss {expected} sein"
+    elif kind in ("home", "away"):
+        entity_id = node.get("entity_id")
+        expected = "zu Hause" if kind == "home" else "abwesend"
+        label = f"{entity_name(entity_id)} muss {expected} sein"
+    elif kind == "zone":
+        entity_id = node.get("entity_id")
+        zone_ids = node.get("zone_entity_ids")
+        if zone_ids is None:
+            zone_ids = [node.get("zone_entity_id", "")]
+        if not isinstance(zone_ids, list):
+            zone_ids = []
+        zone_names = ", ".join(entity_name(zone_id) for zone_id in zone_ids)
+        if node.get("invert", False):
+            label = f"{entity_name(entity_id)} darf sich in keiner dieser Zonen befinden: {zone_names}"
+        else:
+            label = f"{entity_name(entity_id)} muss sich in mindestens einer dieser Zonen befinden: {zone_names}"
+    elif kind == "state":
+        entity_id = node.get("entity_id")
+        expected = str(node.get("state", ""))
+        label = f"{entity_name(entity_id)} muss den Zustand „{expected}“ haben"
+    elif kind == "calendar":
+        calendar_id = node.get("calendar_entity_id")
+        calendar_name = entity_name(calendar_id)
+        if node.get("calendar_match", "any") == "title":
+            search = str(node.get("calendar_title", "")).strip()
+            label = (
+                f"Kalender {calendar_name} darf keinen Termin mit „{search}“ im Titel enthalten"
+                if node.get("invert", False)
+                else f"Kalender {calendar_name} muss einen Termin mit „{search}“ im Titel enthalten"
+            )
+        else:
+            label = (
+                f"Kalender {calendar_name} darf zum Ausführungszeitpunkt keinen Termin enthalten"
+                if node.get("invert", False)
+                else f"Kalender {calendar_name} muss zum Ausführungszeitpunkt einen Termin enthalten"
+            )
+    else:
+        label = f"Unbekannter Bedingungstyp ({kind or 'nicht angegeben'})"
+
+    return [f"{indent}• {label}"]
+
+
 class ZeitplanCalendar(CalendarEntity):
     """Expose Zeitplan occurrences without calendar write capabilities."""
 
@@ -128,11 +212,11 @@ class ZeitplanCalendar(CalendarEntity):
         if targets:
             lines.append("Ziele: " + ", ".join(dict.fromkeys(targets)))
 
-        if schedule.get("condition"):
-            lines.append(
-                "Bedingungen werden für die tatsächliche Ausführung "
-                "zum Terminzeitpunkt ausgewertet."
-            )
+        condition = schedule.get("condition")
+        if condition:
+            lines.append("Bedingungen:")
+            lines.extend(_condition_lines(self.hass, condition))
+            lines.append("Die Bedingungen werden zum Terminzeitpunkt geprüft.")
         if records:
             lines.append(
                 "Ausführungsdetails und Benutzerinformationen stehen "

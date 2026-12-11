@@ -128,7 +128,7 @@ class CalendarTests(unittest.TestCase):
             "repeat_type": "weekly",
             "weekdays": [self.past.weekday()],
             "interval_weeks": 1,
-            "condition": {"type": "presence"},
+            "condition": {"type": "home", "entity_id": "person.alex"},
             "excluded_dates": [],
             "targets": [{"entity_id": "switch.pool_pump"}],
         }
@@ -214,6 +214,66 @@ class CalendarTests(unittest.TestCase):
         events = self.events_for(entity, self.future)
         self.assertEqual(len(events), 1)
         self.assertIn("Bedingungen werden", events[0].description)
+
+
+    def test_condition_description_shows_configured_home_requirement_only(self):
+        entity = self.entity()
+        description = entity._event_description(
+            dict(self.schedule, condition={"type": "home", "entity_id": "person.alex"}),
+            [], past=False,
+        )
+        self.assertIn("Bedingungen:", description)
+        self.assertIn("Alex muss zu Hause sein", description)
+        self.assertNotIn("aktuell", description)
+        self.assertNotIn("zu Hause sein (aktuell", description)
+
+    def test_nested_and_or_groups_are_preserved_in_condition_description(self):
+        condition = {
+            "operator": "and",
+            "children": [
+                {"type": "vacation", "vacation_mode": "outside"},
+                {"operator": "or", "children": [
+                    {"type": "binary", "entity_id": "input_boolean.night", "state": "on"},
+                    {"type": "state", "entity_id": "sensor.mode", "state": "eco"},
+                ]},
+            ],
+        }
+        lines = calendar_module._condition_lines(self.entity().hass, condition)
+        rendered = "\\n".join(lines)
+        self.assertIn("UND:", rendered)
+        self.assertIn("ODER:", rendered)
+        self.assertIn("Urlaubsmodus darf nicht aktiv sein", rendered)
+        self.assertIn("Night muss eingeschaltet sein", rendered)
+        self.assertIn("Mode muss den Zustand „eco“ haben", rendered)
+
+    def test_zone_condition_shows_all_zones_and_inversion(self):
+        condition = {
+            "type": "zone",
+            "entity_id": "device_tracker.phone",
+            "zone_entity_ids": ["zone.home", "zone.work"],
+            "invert": True,
+        }
+        rendered = "\\n".join(calendar_module._condition_lines(self.entity().hass, condition))
+        self.assertIn("darf sich in keiner dieser Zonen befinden", rendered)
+        self.assertIn("Home, Work", rendered)
+
+    def test_calendar_condition_shows_calendar_title_filter_and_inversion(self):
+        condition = {
+            "type": "calendar",
+            "calendar_entity_id": "calendar.family",
+            "calendar_match": "title",
+            "calendar_title": "Urlaub",
+            "invert": True,
+        }
+        rendered = "\\n".join(calendar_module._condition_lines(self.entity().hass, condition))
+        self.assertIn("Kalender Family", rendered)
+        self.assertIn("Urlaub", rendered)
+        self.assertIn("darf keinen Termin mit", rendered)
+
+    def test_no_condition_does_not_add_condition_section(self):
+        entity = self.entity()
+        description = entity._event_description(dict(self.schedule, condition=None), [], past=False)
+        self.assertNotIn("Bedingungen:", description)
 
     def test_targets_are_included_in_description(self):
         entity = self.entity()
