@@ -27,7 +27,16 @@ from .scheduler import ScheduleEngine
 from .season_days import (DEFAULT_GERMAN_SEASON_DAYS, DEFAULT_ISLAMIC_SEASON_DAYS, normalize_season_days, normalize_season_settings, season_day_date, validate_season_day)
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS: list[str] = ["switch", "calendar"]
+SWITCH_PLATFORM = "switch"
+CALENDAR_PLATFORM = "calendar"
+
+
+def _platforms_for_entry(entry: ConfigEntry) -> list:
+    """Return enabled platforms for this config entry."""
+    platforms = [SWITCH_PLATFORM]
+    if entry.options.get("calendar_enabled", True):
+        platforms.append(CALENDAR_PLATFORM)
+    return platforms
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.6.1-beta.1.js"
@@ -312,7 +321,13 @@ def _register_websocket_dispatchers(hass: HomeAssistant, handlers: dict[str, Any
 
         websocket_api.async_register_command(hass, dispatch_factory(command, schema))
 
+async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload the integration after an options change."""
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     hass.data.setdefault(DOMAIN, {})
     domain_data = hass.data[DOMAIN]
 
@@ -1401,7 +1416,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry, engine, data["unsub_history_prune"], unsubscribe_core_config
     )
     engine.reschedule()
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await hass.config_entries.async_forward_entry_setups(entry, _platforms_for_entry(entry))
     data["websocket_active"] = True
     return True
 
@@ -1452,7 +1467,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Block WebSocket calls before platform teardown starts. Restore availability
         # if Home Assistant refuses the unload.
         entry_data["websocket_active"] = False
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, _platforms_for_entry(entry))
     if not unload_ok:
         if entry_data is not None:
             entry_data["websocket_active"] = True
