@@ -474,6 +474,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "user_name": actor.get("name"),
             "entity_ids": sorted(entity_ids),
         }
+        # Preserve only the compact, validated timing definition so deleted
+        # schedules can still be displayed with their original calendar span.
+        if isinstance(schedule.get("window"), dict):
+            window = schedule["window"]
+            entry["window"] = {
+                key: window[key]
+                for key in ("mode", "duration_minutes", "end_time_type", "end_time", "end_offset")
+                if key in window
+            }
         if isinstance(entity_id, str):
             entry["entity_id"] = entity_id
         if isinstance(label_id, str):
