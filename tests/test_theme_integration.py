@@ -67,7 +67,7 @@ class ThemeIntegrationTests(unittest.TestCase):
             "--state-fan-active-color",
             "--state-media_player-active-color",
             "--state-lock-locked-color",
-            "--state-climate-active-color",
+            "--state-climate-heat-color",\n            "--state-climate-cool-color",\n            "--state-climate-auto-color",\n            "--state-climate-dry-color",\n            "--state-climate-fan_only-color",\n            "--state-climate-heat_cool-color",\n            "--state-inactive-color",\n            "--state-lock-unlocked-color",
         )
         for token in expected:
             with self.subTest(token=token):
@@ -77,7 +77,7 @@ class ThemeIntegrationTests(unittest.TestCase):
             2,
         )
         self.assertIn(".used-target-value.domain-light", self.source)
-        self.assertIn(".used-target-value.domain-lock", self.source)
+        self.assertIn(".used-target-value.domain-lock", self.source)\n        self.assertIn(".domain-climate.hvac-heat", self.source)\n        self.assertIn(".domain-climate.hvac-cool", self.source)\n        self.assertIn("target-off", self.source)
 
     def test_dialog_backdrop_uses_theme_token_with_safe_fallback(self):
         self.assertIn("--ha-dialog-backdrop-color", self.source)
