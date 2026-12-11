@@ -193,7 +193,8 @@ class ZeitplanCalendar(CalendarEntity):
                             else CalendarEventStatus.TENTATIVE
                         ),
                     )
-                    events[(schedule_id, due)] = event
+                    if due <= end and event.end_datetime_local >= start:
+                        events[(schedule_id, due)] = event
                 current_day += timedelta(days=1)
 
         # Keep retained past occurrences visible even after their schedule was deleted.
@@ -233,8 +234,13 @@ class ZeitplanCalendar(CalendarEntity):
     def event(self) -> CalendarEvent | None:
         """Return the next upcoming or currently active occurrence."""
         now = dt_util.now()
-        events = self._calendar_events(now, now + timedelta(days=400))
-        return events[0] if events else None
+        events = self._calendar_events(
+            now - timedelta(days=1), now + timedelta(days=400)
+        )
+        return next(
+            (event for event in events if event.end_datetime_local > now),
+            None,
+        )
 
     async def async_get_events(
         self,
