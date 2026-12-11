@@ -13,17 +13,27 @@
   "options": {
     "step": {
       "init": {
-        "title": "HA-Zeitplan settings",
-        "description": "Choose which optional entities the integration provides and when events are shown in the calendar.",
+        "title": "ha-Zeitplan settings",
+        "description": "Configure the optional calendar entity and choose which events remain visible when their conditions are not met.",
         "data": {
           "calendar_enabled": "Enable calendar entity",
-          "calendar_show_vacation_when_false": "Show event even when the vacation-mode condition is not met",
-          "calendar_show_home_when_false": "Show event even when the at-home condition is not met",
-          "calendar_show_away_when_false": "Show event even when the away condition is not met",
-          "calendar_show_zone_when_false": "Show event even when the zone condition is not met",
-          "calendar_show_binary_when_false": "Show event even when the binary-state condition is not met",
-          "calendar_show_state_when_false": "Show event even when the entity-state condition is not met",
-          "calendar_show_calendar_when_false": "Show event even when the calendar condition is not met"
+          "calendar_show_vacation_when_false": "Show events when the vacation-mode condition is not met",
+          "calendar_show_home_when_false": "Show events when the at-home condition is not met",
+          "calendar_show_away_when_false": "Show events when the away condition is not met",
+          "calendar_show_zone_when_false": "Show events when the zone condition is not met",
+          "calendar_show_binary_when_false": "Show events when the binary-state condition is not met",
+          "calendar_show_state_when_false": "Show events when the entity-state condition is not met",
+          "calendar_show_calendar_when_false": "Show events when the calendar condition is not met"
+        },
+        "data_description": {
+          "calendar_enabled": "Creates the read-only ha-Zeitplan calendar entity in Home Assistant.",
+          "calendar_show_vacation_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden.",
+          "calendar_show_home_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden.",
+          "calendar_show_away_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden.",
+          "calendar_show_zone_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden.",
+          "calendar_show_binary_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden.",
+          "calendar_show_state_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden.",
+          "calendar_show_calendar_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden."
         }
       }
     }
