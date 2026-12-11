@@ -302,5 +302,27 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(len(events), 1)
 
 
+    def test_solar_end_is_recalculated_for_next_day(self):
+        entity = self.entity()
+        calendar_module.astral_sun.sunrise = lambda observer, date, tzinfo: datetime(
+            date.year, date.month, date.day, 5 + date.day % 2, 0, tzinfo=tzinfo
+        )
+        start = datetime(2026, 12, 10, 7, 0, tzinfo=BERLIN)
+        end = entity._event_end({
+            "window": {"mode": "until", "end_time_type": "sunrise", "end_offset": 0}
+        }, start)
+        expected = datetime(2026, 12, 11, 6, 0, tzinfo=BERLIN)
+        self.assertEqual(end, expected)
+
+    def test_ambiguous_fixed_end_uses_first_fold_consistently(self):
+        entity = self.entity()
+        start = datetime(2026, 10, 25, 1, 0, tzinfo=BERLIN)
+        end = entity._event_end({
+            "window": {"mode": "until", "end_time_type": "fixed", "end_time": "02:30"}
+        }, start)
+        self.assertEqual(end.fold, 0)
+        self.assertEqual(end.utcoffset(), timedelta(hours=2))
+
+
 if __name__ == "__main__":
     unittest.main()
