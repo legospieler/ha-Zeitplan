@@ -26,8 +26,8 @@ class CalendarOptionTests(unittest.TestCase):
 
     def test_disabling_calendar_still_unloads_previously_loaded_calendar_platform(self):
         source = (INTEGRATION / "__init__.py").read_text(encoding="utf-8")
-        self.assertIn('ALL_PLATFORMS: list[str] = [SWITCH_PLATFORM, CALENDAR_PLATFORM]', source)
-        self.assertIn("async_unload_platforms(entry, ALL_PLATFORMS)", source)
+        self.assertIn('PLATFORMS: list[str] = [SWITCH_PLATFORM, CALENDAR_PLATFORM]', source)
+        self.assertIn("async_unload_platforms(entry, PLATFORMS)", source)
 
     def test_options_changes_reload_integration(self):
         source = (INTEGRATION / "__init__.py").read_text(encoding="utf-8")
