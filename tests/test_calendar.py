@@ -268,7 +268,7 @@ class CalendarTests(unittest.TestCase):
         rendered = "\\n".join(calendar_module._condition_lines(self.entity().hass, condition))
         self.assertIn("Kalender Family", rendered)
         self.assertIn("Urlaub", rendered)
-        self.assertIn("nicht", rendered)
+        self.assertIn("darf keinen Termin mit", rendered)
 
     def test_no_condition_does_not_add_condition_section(self):
         entity = self.entity()
