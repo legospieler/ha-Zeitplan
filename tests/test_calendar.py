@@ -179,7 +179,8 @@ class CalendarTests(unittest.TestCase):
             "message": "Aktion ausgeführt",
         }])
         events = entity._calendar_events(self.past - timedelta(minutes=1), self.past + timedelta(minutes=1))
-        self.assertEqual(events[0].status, FakeCalendarEventStatus.CONFIRMED)
+        # Calendar status describes the calendar item, not the execution outcome.
+        self.assertIsNone(events[0].status)
         self.assertIn("Ausgeführt", events[0].description)
 
     def test_current_disable_does_not_change_past_execution_result(self):
@@ -226,6 +227,79 @@ class CalendarTests(unittest.TestCase):
     def test_calendar_has_no_write_features(self):
         entity = self.entity()
         self.assertEqual(entity._attr_supported_features, 0)
+
+
+    def test_past_excluded_occurrence_is_marked_as_suspended(self):
+        schedule = dict(self.schedule, excluded_dates=[self.past.date().isoformat()])
+        entity = self.entity(schedules=[schedule])
+        events = entity._calendar_events(self.past - timedelta(minutes=1), self.past + timedelta(minutes=1))
+        self.assertIn("Ausgesetzt", events[0].description)
+        self.assertNotIn("Kein Ausführungsnachweis", events[0].description)
+
+    def test_overnight_window_is_returned_for_next_day_only_query(self):
+        monday = datetime(2026, 12, 7, 22, 0, tzinfo=BERLIN)
+        schedule = dict(self.schedule, window={
+            "mode": "until", "end_time_type": "fixed", "end_time": "06:00"
+        })
+        entity = self.entity(schedules=[schedule], occurrences={("pool", monday.date()): monday})
+        events = entity._calendar_events(
+            datetime(2026, 12, 8, 0, 0, tzinfo=BERLIN),
+            datetime(2026, 12, 8, 5, 0, tzinfo=BERLIN),
+        )
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].start, monday)
+        self.assertEqual(events[0].end, datetime(2026, 12, 8, 6, 0, tzinfo=BERLIN))
+
+    def test_duration_uses_elapsed_time_across_spring_dst(self):
+        entity = self.entity()
+        start = datetime(2026, 3, 29, 1, 30, tzinfo=BERLIN)
+        end = entity._event_end({"window": {"mode": "duration", "duration_minutes": 120}}, start)
+        self.assertEqual(end.astimezone(BERLIN), datetime(2026, 3, 29, 4, 30, tzinfo=BERLIN))
+        self.assertEqual((end - start.astimezone(timezone.utc)).total_seconds(), 7200)
+
+    def test_duration_uses_elapsed_time_across_fall_dst(self):
+        entity = self.entity()
+        start = datetime(2026, 10, 25, 1, 30, tzinfo=BERLIN)
+        end = entity._event_end({"window": {"mode": "duration", "duration_minutes": 120}}, start)
+        self.assertEqual(end.astimezone(BERLIN), datetime(2026, 10, 25, 2, 30, tzinfo=BERLIN))
+        self.assertEqual((end - start.astimezone(timezone.utc)).total_seconds(), 7200)
+
+    def test_nonexistent_fixed_end_time_moves_to_next_valid_occurrence(self):
+        entity = self.entity()
+        start = datetime(2026, 3, 29, 1, 30, tzinfo=BERLIN)
+        end = entity._event_end({
+            "window": {"mode": "until", "end_time_type": "fixed", "end_time": "02:30"}
+        }, start)
+        self.assertEqual(end, datetime(2026, 3, 30, 2, 30, tzinfo=BERLIN))
+
+    def test_current_event_searches_back_for_maximum_window_duration(self):
+        start = NOW - timedelta(days=6)
+        schedule = dict(self.schedule, window={"mode": "duration", "duration_minutes": 10080})
+        entity = self.entity(schedules=[schedule], occurrences={("pool", start.date()): start})
+        entity_event = entity.event
+        self.assertIsNotNone(entity_event)
+        self.assertEqual(entity_event.start, start)
+
+    def test_deleted_schedule_retains_window_duration_in_history(self):
+        start = self.past
+        history = [{
+            "schedule_id": "deleted", "name": "Alte Beleuchtung",
+            "at": start.isoformat(), "status": "executed", "event_type": "execution",
+            "window": {"mode": "duration", "duration_minutes": 90},
+        }]
+        entity = self.entity(schedules=[], history=history, occurrences={})
+        events = entity._calendar_events(start - timedelta(minutes=1), start + timedelta(hours=2))
+        self.assertEqual(events[0].end, start.astimezone(timezone.utc) + timedelta(minutes=90))
+
+    def test_event_query_includes_start_before_range_for_long_window(self):
+        start = datetime(2026, 12, 5, 12, 0, tzinfo=BERLIN)
+        schedule = dict(self.schedule, window={"mode": "duration", "duration_minutes": 10080})
+        entity = self.entity(schedules=[schedule], occurrences={("pool", start.date()): start})
+        events = entity._calendar_events(
+            datetime(2026, 12, 10, 12, 0, tzinfo=BERLIN),
+            datetime(2026, 12, 10, 13, 0, tzinfo=BERLIN),
+        )
+        self.assertEqual(len(events), 1)
 
 
 if __name__ == "__main__":
