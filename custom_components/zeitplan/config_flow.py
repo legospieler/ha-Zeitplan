@@ -23,14 +23,13 @@ class ZeitplanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     def async_get_options_flow(config_entry):
-        return ZeitplanOptionsFlow(config_entry)
+        # OptionsFlow exposes config_entry as a read-only property after
+        # Home Assistant has initialized the flow; do not assign it here.
+        return ZeitplanOptionsFlow()
 
 
 class ZeitplanOptionsFlow(config_entries.OptionsFlow):
     """Configure optional integration platforms."""
-
-    def __init__(self, config_entry):
-        self.config_entry = config_entry
 
     async def async_step_init(self, user_input=None):
         if user_input is not None:
