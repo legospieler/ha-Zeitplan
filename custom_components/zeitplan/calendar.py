@@ -85,8 +85,8 @@ class ZeitplanCalendar(CalendarEntity):
     _attr_icon = "mdi:calendar-clock"
     _attr_supported_features = 0
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
-        self.hass = hass
+    def __init__(self, entry: ConfigEntry) -> None:
+        super().__init__()
         self._entry_id = entry.entry_id
 
     @property
@@ -268,6 +268,6 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the read-only Zeitplan calendar entity."""
-    entity = ZeitplanCalendar(hass, entry)
+    entity = ZeitplanCalendar(entry)
     hass.data.setdefault(DOMAIN, {}).setdefault(entry.entry_id, {})["calendar_entity"] = entity
     async_add_entities([entity])
