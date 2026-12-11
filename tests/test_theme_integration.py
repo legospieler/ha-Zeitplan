@@ -100,8 +100,8 @@ class ThemeIntegrationTests(unittest.TestCase):
         self.assertIn("target-off", self.source)
 
     def test_dialog_backdrop_uses_theme_token_with_safe_fallback(self):
-        self.assertIn("--ha-dialog-backdrop-color", self.source)
-        self.assertIn("--ha-color-scrim", self.source)
+        self.assertIn("--ha-bottom-sheet-scrim-color", self.source)
+        self.assertIn("--mdc-dialog-scrim-color", self.source)
         self.assertNotIn("background:rgba(10,18,30,.58)", self.source)
         self.assertNotIn("background:rgba(0,0,0,.48)", self.source)
 
