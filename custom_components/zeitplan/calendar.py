@@ -9,6 +9,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
+from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import DOMAIN
 
@@ -180,6 +181,207 @@ class ZeitplanCalendar(CalendarEntity):
     def __init__(self, entry: ConfigEntry) -> None:
         super().__init__()
         self._entry_id = entry.entry_id
+        self._visible_events: list[CalendarEvent] = []
+        self._visibility_initialized = False
+
+    def _condition_entities(self) -> set[str]:
+        """Collect entities whose state can change calendar visibility."""
+        result: set[str] = set()
+
+        def visit(node: Any) -> None:
+            if not isinstance(node, dict):
+                return
+            operator = node.get("operator")
+            if operator in ("and", "or"):
+                for child in node.get("children", []):
+                    visit(child)
+                return
+            kind = node.get("type")
+            if kind == "vacation":
+                result.add("switch.zeitplan_urlaub")
+            elif kind == "calendar":
+                entity_id = node.get("calendar_entity_id")
+                if isinstance(entity_id, str):
+                    result.add(entity_id)
+            else:
+                entity_id = node.get("entity_id")
+                if isinstance(entity_id, str):
+                    result.add(entity_id)
+                if kind in ("home", "away", "zone"):
+                    result.add("zone.home")
+                if kind == "zone":
+                    zone_ids = node.get("zone_entity_ids")
+                    if zone_ids is None:
+                        zone_ids = [node.get("zone_entity_id")]
+                    result.update(item for item in zone_ids if isinstance(item, str))
+
+        for schedule in self._data.get("schedules", []):
+            visit(schedule.get("condition"))
+        return result
+
+    async def _condition_visibility(
+        self,
+        node: Any,
+        evaluation_at: datetime,
+        calendar_cache: dict[str, list[dict[str, Any]]],
+        calendar_range: tuple[datetime, datetime],
+    ) -> tuple[bool | None, bool]:
+        """Return (actual condition result, whether its event should be shown)."""
+        if not isinstance(node, dict):
+            return True, True
+
+        operator = node.get("operator")
+        if operator in ("and", "or"):
+            children = node.get("children")
+            if not isinstance(children, list) or not children:
+                return False, False
+            results = [
+                await self._condition_visibility(
+                    child, evaluation_at, calendar_cache, calendar_range
+                )
+                for child in children
+            ]
+            actual_values = [item[0] for item in results]
+            visible_values = [item[1] for item in results]
+            if operator == "and":
+                if False in actual_values:
+                    actual = False
+                elif all(value is True for value in actual_values):
+                    actual = True
+                else:
+                    actual = None
+                visible = all(visible_values)
+            else:
+                if True in actual_values:
+                    actual = True
+                elif all(value is False for value in actual_values):
+                    actual = False
+                else:
+                    actual = None
+                visible = any(visible_values)
+            return actual, visible
+
+        from .model import async_condition_matches
+
+        matched, detail = await async_condition_matches(
+            self.hass,
+            node,
+            evaluation_at=evaluation_at,
+            calendar_cache=calendar_cache,
+            calendar_range=calendar_range,
+        )
+        detail_lower = detail.casefold()
+        if any(
+            marker in detail_lower
+            for marker in (
+                "nicht verfügbar",
+                "unbekannt",
+                "konnte nicht abgefragt werden",
+                "kein gültiger binärer zustand",
+            )
+        ):
+            # Unknown states are not treated as false: keep the event visible.
+            return None, True
+        if matched:
+            return True, True
+
+        kind = node.get("type")
+        defaults = {
+            "vacation": False,
+            "home": True,
+            "away": True,
+            "zone": True,
+            "binary": True,
+            "state": True,
+            "calendar": False,
+        }
+        show_when_false = self._entry_options.get(
+            f"calendar_show_{kind}_when_false", defaults.get(kind, True)
+        )
+        return False, bool(show_when_false)
+
+    @property
+    def _entry_options(self) -> dict[str, Any]:
+        """Return integration options without coupling calendar data to storage."""
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        return dict(entry.options) if entry is not None else {}
+    
+    async def _filter_visible_events(
+        self,
+        events: list[CalendarEvent],
+        start_date: datetime,
+        end_date: datetime,
+    ) -> list[CalendarEvent]:
+        """Apply per-condition visibility preferences while preserving AND/OR logic."""
+        schedules = {
+            str(item.get("id")): item
+            for item in self._data.get("schedules", [])
+            if item.get("id")
+        }
+        calendar_cache: dict[str, list[dict[str, Any]]] = {}
+        visible: list[CalendarEvent] = []
+        for event in events:
+            uid_parts = str(event.uid or "").split(":", 2)
+            schedule = schedules.get(uid_parts[1]) if len(uid_parts) > 1 else None
+            condition = schedule.get("condition") if schedule else None
+            if not condition:
+                visible.append(event)
+                continue
+            actual, should_show = await self._condition_visibility(
+                condition,
+                event.start_datetime_local,
+                calendar_cache,
+                (start_date, end_date),
+            )
+            if not should_show:
+                continue
+            if actual is False:
+                visible.append(
+                    CalendarEvent(
+                        start=event.start,
+                        end=event.end,
+                        summary=f"{event.summary} (deaktiviert)",
+                        description=(
+                            "Termin ist deaktiviert, da mindestens eine Bedingung "
+                            "nicht erfüllt ist.\n" + (event.description or "")
+                        ),
+                        location=event.location,
+                        uid=event.uid,
+                        recurrence_id=event.recurrence_id,
+                        rrule=event.rrule,
+                        status=event.status,
+                    )
+                )
+            elif actual is None:
+                visible.append(
+                    CalendarEvent(
+                        start=event.start,
+                        end=event.end,
+                        summary=event.summary,
+                        description=(
+                            "Bedingungen konnten nicht vollständig geprüft werden; "
+                            "der Termin bleibt sichtbar.\n" + (event.description or "")
+                        ),
+                        location=event.location,
+                        uid=event.uid,
+                        recurrence_id=event.recurrence_id,
+                        rrule=event.rrule,
+                        status=event.status,
+                    )
+                )
+            else:
+                visible.append(event)
+        return visible
+
+    async def _async_refresh_event_state(self) -> None:
+        """Refresh the entity's next-event state after condition or schedule changes."""
+        now = dt_util.now()
+        start = now - timedelta(days=1)
+        end = now + timedelta(days=400)
+        events = self._calendar_events(start, end)
+        self._visible_events = await self._filter_visible_events(events, start, end)
+        self._visibility_initialized = True
+        self.async_write_ha_state()
 
     @property
     def _data(self) -> dict[str, Any]:
@@ -338,7 +540,10 @@ class ZeitplanCalendar(CalendarEntity):
     def event(self) -> CalendarEvent | None:
         """Return the next upcoming or currently active occurrence."""
         now = dt_util.now()
-        events = self._calendar_events(now - timedelta(days=1), now + timedelta(days=400))
+        if self._visibility_initialized:
+            events = self._visible_events
+        else:
+            events = self._calendar_events(now - timedelta(days=1), now + timedelta(days=400))
         return next(
             (event for event in events if _utc(event.end_datetime_local) > _utc(now)),
             None,
@@ -351,17 +556,26 @@ class ZeitplanCalendar(CalendarEntity):
         end_date: datetime,
     ) -> list[CalendarEvent]:
         """Return schedule occurrences for the requested calendar range."""
-        return self._calendar_events(start_date, end_date)
+        events = self._calendar_events(start_date, end_date)
+        return await self._filter_visible_events(events, start_date, end_date)
 
     async def async_added_to_hass(self) -> None:
-        """Refresh calendar subscribers whenever Zeitplan data is persisted."""
+        """Refresh calendar subscribers when schedules or condition entities change."""
         await super().async_added_to_hass()
 
         @callback
         def handle_update(_event: Any) -> None:
-            self.async_write_ha_state()
+            self.hass.async_create_task(self._async_refresh_event_state())
 
         self.async_on_remove(self.hass.bus.async_listen(EVENT_CALENDAR_UPDATED, handle_update))
+        condition_entities = self._condition_entities()
+        if condition_entities:
+            self.async_on_remove(
+                async_track_state_change_event(
+                    self.hass, condition_entities, handle_update
+                )
+            )
+        self.hass.async_create_task(self._async_refresh_event_state())
 
 
 async def async_setup_entry(
