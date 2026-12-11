@@ -42,5 +42,33 @@ class ZeitplanOptionsFlow(config_entries.OptionsFlow):
                     "calendar_enabled",
                     default=self.config_entry.options.get("calendar_enabled", True),
                 ): bool,
+                vol.Optional(
+                    "calendar_show_vacation_when_false",
+                    default=self.config_entry.options.get("calendar_show_vacation_when_false", False),
+                ): bool,
+                vol.Optional(
+                    "calendar_show_home_when_false",
+                    default=self.config_entry.options.get("calendar_show_home_when_false", True),
+                ): bool,
+                vol.Optional(
+                    "calendar_show_away_when_false",
+                    default=self.config_entry.options.get("calendar_show_away_when_false", True),
+                ): bool,
+                vol.Optional(
+                    "calendar_show_zone_when_false",
+                    default=self.config_entry.options.get("calendar_show_zone_when_false", True),
+                ): bool,
+                vol.Optional(
+                    "calendar_show_binary_when_false",
+                    default=self.config_entry.options.get("calendar_show_binary_when_false", True),
+                ): bool,
+                vol.Optional(
+                    "calendar_show_state_when_false",
+                    default=self.config_entry.options.get("calendar_show_state_when_false", True),
+                ): bool,
+                vol.Optional(
+                    "calendar_show_calendar_when_false",
+                    default=self.config_entry.options.get("calendar_show_calendar_when_false", False),
+                ): bool,
             }),
         )

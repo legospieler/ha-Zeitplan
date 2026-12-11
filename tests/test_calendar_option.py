@@ -53,6 +53,42 @@ class CalendarOptionTests(unittest.TestCase):
                 self.assertTrue(option.strip())
                 self.assertTrue(messages["options"]["step"]["init"]["title"].strip())
 
+    def test_calendar_visibility_options_have_the_agreed_defaults(self):
+        flow = (INTEGRATION / "config_flow.py").read_text(encoding="utf-8")
+        defaults = {
+            "calendar_show_vacation_when_false": False,
+            "calendar_show_home_when_false": True,
+            "calendar_show_away_when_false": True,
+            "calendar_show_zone_when_false": True,
+            "calendar_show_binary_when_false": True,
+            "calendar_show_state_when_false": True,
+            "calendar_show_calendar_when_false": False,
+        }
+        for key, default in defaults.items():
+            with self.subTest(key=key):
+                self.assertIn(f'"{key}",', flow)
+                self.assertIn(f'default=self.config_entry.options.get("{key}", {default})', flow)
+
+    def test_all_calendar_visibility_options_are_translated(self):
+        keys = {
+            "calendar_show_vacation_when_false",
+            "calendar_show_home_when_false",
+            "calendar_show_away_when_false",
+            "calendar_show_zone_when_false",
+            "calendar_show_binary_when_false",
+            "calendar_show_state_when_false",
+            "calendar_show_calendar_when_false",
+        }
+        for path in (
+            INTEGRATION / "strings.json",
+            INTEGRATION / "translations" / "de.json",
+            INTEGRATION / "translations" / "en.json",
+        ):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            translated = data["options"]["step"]["init"]["data"]
+            with self.subTest(path=path.name):
+                self.assertTrue(keys.issubset(translated))
+
 
 if __name__ == "__main__":
     unittest.main()
