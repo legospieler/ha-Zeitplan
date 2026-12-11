@@ -200,9 +200,9 @@ class ZeitplanCalendar(CalendarEntity):
                         excluded = current_day.isoformat() in schedule.get("excluded_dates", [])
                         if records:
                             description = _execution_label(records, past=past)
-                        elif past and excluded:
-                            description = "Ausgesetzt – dieser Einzeltermin wurde ausgeschlossen."
                         elif past:
+                            # Current exclusions cannot prove that a past occurrence
+                            # was excluded at that historical point in time.
                             description = _execution_label(records, past=True)
                         elif excluded:
                             description = "Einzeltermin wurde in HA-Zeitplan ausgesetzt."
