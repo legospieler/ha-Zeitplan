@@ -182,6 +182,17 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(events[0].status, FakeCalendarEventStatus.CONFIRMED)
         self.assertIn("Ausgeführt", events[0].description)
 
+    def test_current_disable_does_not_change_past_execution_result(self):
+        schedule = dict(self.schedule, enabled=False, excluded_dates=[self.past.date().isoformat()])
+        entity = self.entity(schedules=[schedule], history=[{
+            "schedule_id": "pool", "at": self.past.isoformat(),
+            "status": "executed", "event_type": "execution",
+            "message": "Aktion ausgeführt",
+        }])
+        events = entity._calendar_events(self.past - timedelta(minutes=1), self.past + timedelta(minutes=1))
+        self.assertIn("Ausgeführt", events[0].description)
+        self.assertNotIn("Zeitplan ist deaktiviert", events[0].description)
+
     def test_mixed_target_results_are_partially_executed(self):
         records = [
             {"schedule_id": "pool", "at": self.past.isoformat(), "status": "executed", "event_type": "execution"},
