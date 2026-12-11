@@ -212,12 +212,12 @@ class ZeitplanCalendar(CalendarEntity):
                             description = _execution_label(records, past=False)
                         if schedule.get("condition"):
                             description += (
-                                "\\nBedingungen werden für die tatsächliche Ausführung "
+                                "\nBedingungen werden für die tatsächliche Ausführung "
                                 "zum Terminzeitpunkt ausgewertet."
                             )
                         if records:
                             description += (
-                                "\\nAusführungsdetails und Benutzerinformationen stehen "
+                                "\nAusführungsdetails und Benutzerinformationen stehen "
                                 "im HA-Zeitplan-Ausführungsprotokoll."
                             )
                         events[(schedule_id, due)] = CalendarEvent(
