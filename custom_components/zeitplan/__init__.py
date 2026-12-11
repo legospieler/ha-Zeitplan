@@ -27,11 +27,22 @@ from .scheduler import ScheduleEngine
 from .season_days import (DEFAULT_GERMAN_SEASON_DAYS, DEFAULT_ISLAMIC_SEASON_DAYS, normalize_season_days, normalize_season_settings, season_day_date, validate_season_day)
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS: list[str] = ["switch"]
+SWITCH_PLATFORM = "switch"
+CALENDAR_PLATFORM = "calendar"
+PLATFORMS: list[str] = [SWITCH_PLATFORM, CALENDAR_PLATFORM]
+
+
+def _platforms_for_entry(entry: ConfigEntry) -> list:
+    """Return enabled platforms for this config entry."""
+    platforms = [SWITCH_PLATFORM]
+    if entry.options.get("calendar_enabled", True):
+        platforms.append(CALENDAR_PLATFORM)
+    return platforms
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.5.10-beta.13.js"
+CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.6.1-beta.1.js"
 LEGACY_CARD_RESOURCE_URLS = (
+    "/zeitplan/zeitplan-card-0.6.0.js",
     "/zeitplan/zeitplan-card-0.5.6.js",
     "/zeitplan/zeitplan-card-0.5.9.js",
     "/zeitplan/zeitplan-card-0.5.9-beta.3.js",
@@ -311,7 +322,13 @@ def _register_websocket_dispatchers(hass: HomeAssistant, handlers: dict[str, Any
 
         websocket_api.async_register_command(hass, dispatch_factory(command, schema))
 
+async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload the integration after an options change."""
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     hass.data.setdefault(DOMAIN, {})
     domain_data = hass.data[DOMAIN]
 
@@ -388,6 +405,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "roles_enabled": data["roles_enabled"],
             }
             await store.async_save(payload)
+            # Refresh native calendar subscribers after every persisted change.
+            hass.bus.async_fire("zeitplan_calendar_updated")
 
     pruned_history = prune_history_entries(data["history"], data["history_retention_days"])
     history_was_pruned = len(pruned_history) != len(data["history"])
@@ -1398,7 +1417,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry, engine, data["unsub_history_prune"], unsubscribe_core_config
     )
     engine.reschedule()
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await hass.config_entries.async_forward_entry_setups(entry, _platforms_for_entry(entry))
     data["websocket_active"] = True
     return True
 
