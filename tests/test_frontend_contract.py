@@ -445,6 +445,8 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("this.t('picker.category.light')", self.source)
         self.assertIn("this.t('filter.no_group')", self.source)
         self.assertIn("domainLabel(domain)", self.source)
+        self.assertIn("this.domainLabel(value)", self.source)
+        self.assertIn("this.domainLabel(v)", entities_card)
         self.assertIn("this._hass?.localize?.(key)", self.source)
 
     def test_card_editor_translates_filter_domain_names_with_home_assistant_localization(self):
