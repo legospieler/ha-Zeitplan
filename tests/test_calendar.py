@@ -172,7 +172,7 @@ class CalendarTests(unittest.TestCase):
         self.assertIn("Nicht ausgeführt", events[0].description)
         self.assertIn("Bedingung nicht erfüllt", events[0].description)
 
-    def test_successful_occurrence_is_confirmed(self):
+    def test_successful_occurrence_status_is_in_description_only(self):
         entity = self.entity(history=[{
             "schedule_id": "pool", "at": self.past.isoformat(),
             "status": "executed", "event_type": "execution",
@@ -229,7 +229,7 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(entity._attr_supported_features, 0)
 
 
-    def test_past_excluded_occurrence_is_marked_as_suspended(self):
+    def test_current_exclusion_does_not_rewrite_past_occurrence(self):
         schedule = dict(self.schedule, excluded_dates=[self.past.date().isoformat()])
         entity = self.entity(schedules=[schedule])
         events = entity._calendar_events(self.past - timedelta(minutes=1), self.past + timedelta(minutes=1))
