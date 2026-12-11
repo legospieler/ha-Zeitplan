@@ -450,7 +450,7 @@ class ZeitplanCalendar(CalendarEntity):
         if condition:
             lines.append("Bedingungen:")
             lines.extend(_condition_lines(self.hass, condition))
-            lines.append("Bei der Kalenderanzeige wird der aktuell bekannte Zustand verwendet; bei der Ausführung werden die Bedingungen zum Terminzeitpunkt erneut geprüft.")
+            lines.append("Für die Kalenderanzeige werden die aktuell verfügbaren Zustände verwendet; Kalenderbedingungen werden für den jeweiligen Terminzeitpunkt ausgewertet. Bei der Ausführung werden alle Bedingungen zum tatsächlichen Ausführungszeitpunkt erneut geprüft.")
         if records:
             lines.append(
                 "Ausführungsdetails und Benutzerinformationen stehen "
