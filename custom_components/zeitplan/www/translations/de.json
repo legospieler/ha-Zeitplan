@@ -613,5 +613,14 @@
   "access.label_grants": "Freigegebene Labels",
   "access.label_grants_help": "Nur ausgewählte Labels dürfen als Ziel verwendet werden. Die enthaltenen Entitäten unterliegen dabei keinen Bereichs-, Etagen-, Gruppen- oder Typbeschränkungen dieser Rolle.",
   "access.label_grants_count": "{count} freigegebene Labels",
-  "access.rights_management": "Rechteverwaltung"
+  "access.rights_management": "Rechteverwaltung",
+  "picker.category.all": "Alle Typen",
+  "picker.category.light": "Lichter",
+  "picker.category.switch": "Schalter",
+  "picker.category.cover": "Rollläden und Abdeckungen",
+  "picker.category.climate": "Klima",
+  "picker.category.fan": "Ventilatoren",
+  "picker.category.sensor": "Sensoren",
+  "picker.category.media_player": "Medienplayer",
+  "picker.category.other": "Sonstige"
 }
