@@ -110,10 +110,19 @@ class FakeStates:
         return None
 
 
+class FakeConfigEntries:
+    def __init__(self, options=None):
+        self.entry = types.SimpleNamespace(options=options or {})
+
+    def async_get_entry(self, entry_id):
+        return self.entry if entry_id == "entry-1" else None
+
+
 class FakeHass:
-    def __init__(self, data):
+    def __init__(self, data, options=None):
         self.data = {"zeitplan": {"entry-1": data}}
         self.states = FakeStates()
+        self.config_entries = FakeConfigEntries(options)
 
 
 class CalendarTests(unittest.TestCase):
@@ -133,7 +142,7 @@ class CalendarTests(unittest.TestCase):
             "targets": [{"entity_id": "switch.pool_pump"}],
         }
 
-    def entity(self, schedules=None, history=None, occurrences=None):
+    def entity(self, schedules=None, history=None, occurrences=None, options=None):
         data = {
             "schedules": schedules if schedules is not None else [self.schedule],
             "history": history or [],
@@ -145,7 +154,7 @@ class CalendarTests(unittest.TestCase):
         entity = calendar_module.ZeitplanCalendar(
             types.SimpleNamespace(entry_id="entry-1")
         )
-        entity.hass = FakeHass(data)
+        entity.hass = FakeHass(data, options)
         return entity
 
     def events_for(self, entity, due):
@@ -382,6 +391,92 @@ class CalendarTests(unittest.TestCase):
         # implement a second recurrence or annual-date calculation.
         called_ids = {schedule_id for schedule_id, _day in entity._data["engine"].calls}
         self.assertEqual(called_ids, {"series", "annual-fixed", "annual-seasonal"})
+
+
+class CalendarConditionVisibilityTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.base = CalendarTests()
+        self.base.setUp()
+        import importlib
+        self.model = importlib.import_module("zeitplan_calendar_test_package.model")
+
+    async def _filter(self, condition, *, options=None, result=False, detail="condition false"):
+        from unittest.mock import patch
+
+        schedule = dict(self.base.schedule, condition=condition)
+        entity = self.base.entity(schedules=[schedule], options=options)
+        event = self.base.events_for(entity, self.base.future)[0]
+
+        async def fake_condition_matches(*args, **kwargs):
+            return result, detail
+
+        with patch.object(self.model, "async_condition_matches", fake_condition_matches):
+            return await entity._filter_visible_events(
+                [event],
+                self.base.future - timedelta(days=1),
+                self.base.future + timedelta(days=1),
+            )
+
+    async def test_vacation_condition_is_hidden_by_default_when_false(self):
+        events = await self._filter({"type": "vacation", "vacation_mode": "during"})
+        self.assertEqual(events, [])
+
+    async def test_calendar_condition_is_hidden_by_default_when_false(self):
+        events = await self._filter({
+            "type": "calendar",
+            "calendar_entity_id": "calendar.family",
+        })
+        self.assertEqual(events, [])
+
+    async def test_other_condition_types_remain_visible_but_disabled_by_default(self):
+        for kind, condition in (
+            ("home", {"type": "home", "entity_id": "person.alex"}),
+            ("away", {"type": "away", "entity_id": "person.alex"}),
+            ("zone", {"type": "zone", "entity_id": "person.alex", "zone_entity_ids": ["zone.home"]}),
+            ("binary", {"type": "binary", "entity_id": "input_boolean.night"}),
+            ("state", {"type": "state", "entity_id": "sensor.mode", "state": "eco"}),
+        ):
+            with self.subTest(kind=kind):
+                events = await self._filter(condition)
+                self.assertEqual(len(events), 1)
+                self.assertIn("(deaktiviert)", events[0].summary)
+
+    async def test_visibility_can_be_enabled_for_vacation_and_calendar_independently(self):
+        for kind, condition in (
+            ("vacation", {"type": "vacation", "vacation_mode": "during"}),
+            ("calendar", {"type": "calendar", "calendar_entity_id": "calendar.family"}),
+        ):
+            with self.subTest(kind=kind):
+                events = await self._filter(
+                    condition, options={f"calendar_show_{kind}_when_false": True}
+                )
+                self.assertEqual(len(events), 1)
+                self.assertIn("(deaktiviert)", events[0].summary)
+
+    async def test_and_or_groups_apply_visibility_preferences_recursively(self):
+        condition = {
+            "operator": "and",
+            "children": [
+                {"type": "vacation", "vacation_mode": "during"},
+                {"type": "home", "entity_id": "person.alex"},
+            ],
+        }
+        events = await self._filter(condition)
+        self.assertEqual(events, [])
+
+        condition["operator"] = "or"
+        events = await self._filter(condition)
+        self.assertEqual(len(events), 1)
+        self.assertIn("(deaktiviert)", events[0].summary)
+
+    async def test_unknown_condition_state_remains_visible_without_false_classification(self):
+        events = await self._filter(
+            {"type": "vacation", "vacation_mode": "during"},
+            detail="Urlaubsmodus ist nicht verfügbar",
+        )
+        self.assertEqual(len(events), 1)
+        self.assertNotIn("(deaktiviert)", events[0].summary)
+        self.assertIn("nicht vollständig geprüft", events[0].description)
 
 
 if __name__ == "__main__":
