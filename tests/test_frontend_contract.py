@@ -456,6 +456,29 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("label:localized&&localized!==key?localized", editor)
 
 
+    def test_event_automation_editor_exposes_shared_filters_and_simple_advanced_presence(self):
+        for token in (
+            "event-filter-status", "event-filter-type-entity", "event-filter-area",
+            "event-filter-floor", "event-filter-group", "event-filter-label",
+            "event-selection-mode", "selection_simple", "selection_advanced",
+            "entity_ids:entities", "zone_entity_ids:zones",
+        ):
+            self.assertIn(token, self.source)
+        self.assertIn("this.data?.entity_groups?.[id]", self.source)
+        self.assertIn("this.data?.entity_labels?.[id]", self.source)
+        self.assertIn("['person','device_tracker'].includes(item.domain)", self.source)
+        self.assertIn("this.data?.zones||[]", self.source)
+        for locale in ("de", "en"):
+            translations = json.loads((JS.parents[1] / "www" / "translations" / f"{locale}.json").read_text(encoding="utf-8"))
+            for key in (
+                "automation.trigger_filters", "automation.filter_status", "automation.filter_type",
+                "automation.filter_area", "automation.filter_floor", "automation.filter_group",
+                "automation.filter_label", "automation.selection_simple",
+                "automation.selection_advanced", "automation.trigger_entities",
+            ):
+                self.assertTrue(translations.get(key), (locale, key))
+
+
 if __name__ == "__main__":
     unittest.main()
 
