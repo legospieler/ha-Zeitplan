@@ -1723,7 +1723,7 @@ class ZeitplanAutomationsCard extends ZeitplanCard {
     const options=(this.data?.all_entities||[]).map(id=>'<option value="'+esc(id)+'">'+esc(this._hass.states[id]?.attributes?.friendly_name||id)+' ('+esc(id)+')</option>').join('');
     const entityOptions='<option value="">'+esc(this.t('automation.choose_entity'))+'</option>'+options;
     const eventOptions=[['arrival','automation.arrival'],['departure','automation.departure'],['enter_zone','automation.enter_zone'],['leave_zone','automation.leave_zone']].map(x=>'<option value="'+x[0]+'" '+(c.event===x[0]?'selected':'')+'>'+esc(this.t(x[1]))+'</option>').join('');
-    const actionRows=rawActions.map(action=>this.targetEditor(actionTarget(action)).replace('class="target-edit"','class="target-edit" data-action-id="'+esc(action.id||uid())+'"')).join('');
+    const actionRows=rawActions.map(action=>this.targetEditor(actionTarget(action)).replace('class="target-edit"','class="target-edit" data-action-id="'+esc(action.id||uid())+'" data-continue-on-error="'+(action.config?.continue_on_error?'true':'false')+'"')).join('');
     dialog.innerHTML='<div class="editor-title"><div><h3>'+esc(current?this.t('automation.edit_title'):this.t('automation.new_title'))+'</h3><p class="muted-note">'+esc(this.t('automation.event_help'))+'</p></div><button id="event-close">✕</button></div><label>'+esc(this.t('automation.name'))+'</label><input id="event-name" maxlength="100" value="'+esc(current?.name||'')+'"><label>'+esc(this.t('automation.trigger_type'))+'</label><select id="event-trigger-type"><option value="state">'+esc(this.t('automation.trigger_state'))+'</option><option value="numeric_state">'+esc(this.t('automation.trigger_sensor'))+'</option><option value="presence">'+esc(this.t('automation.trigger_presence'))+'</option></select><label>'+esc(this.t('automation.trigger_entity'))+'</label><select id="event-trigger-entity">'+entityOptions+'</select><div id="event-state-fields"><div class="zp-event-grid"><div><label>'+esc(this.t('automation.from_state'))+'</label><input id="event-from" value="'+esc(c.from||'')+'"></div><div><label>'+esc(this.t('automation.to_state'))+'</label><input id="event-to" value="'+esc(c.to||'')+'"></div></div></div><div id="event-numeric-fields"><div class="zp-event-grid"><div><label>'+esc(this.t('automation.threshold_direction'))+'</label><select id="event-direction"><option value="above">'+esc(this.t('automation.above'))+'</option><option value="below">'+esc(this.t('automation.below'))+'</option></select></div><div><label>'+esc(this.t('automation.threshold'))+'</label><input id="event-threshold" type="number" step="any" value="'+esc(c.above??c.below??'')+'"></div></div><label>'+esc(this.t('automation.hysteresis'))+'</label><input id="event-hysteresis" type="number" min="0" step="any" value="'+esc(c.hysteresis??0)+'"></div><div id="event-presence-fields"><label>'+esc(this.t('automation.presence_event'))+'</label><select id="event-presence">'+eventOptions+'</select><label>'+esc(this.t('automation.zone_entity'))+'</label><input id="event-zone" placeholder="zone.home" value="'+esc(c.zone_entity_id||'')+'"></div><section class="editor-section"><h4>'+esc(this.t('editor.step_actions'))+'</h4><div id="targets">'+actionRows+'</div><button id="event-add-action" type="button" class="primary">＋ '+esc(this.t('editor.add_action'))+'</button><label><input id="event-enabled" type="checkbox" '+(current?.enabled!==false?'checked':'')+'> '+esc(this.t('automation.enabled'))+'</label></section><div class="zp-event-footer"><button id="event-cancel">'+esc(this.t('common.cancel'))+'</button><button class="primary" id="event-save">'+esc(this.t('automation.save'))+'</button></div><dialog id="entityPicker" class="dialog entity-picker-dialog"></dialog>';
     const type=dialog.querySelector('#event-trigger-type');type.value=trigger.type;
     dialog.querySelector('#event-trigger-entity').value=c.entity_id||'';
@@ -1738,6 +1738,7 @@ class ZeitplanAutomationsCard extends ZeitplanCard {
     const bindActionRows=()=>{
       this.bindTargets();
       dialog.querySelectorAll('#targets > .target-edit').forEach(row=>{
+        row.querySelector('.remove').onclick=()=>{row.remove();this.renumberTargets();bindActionOrder();};
         if(!row.querySelector('[data-action-up]'))row.querySelector('.target-edit-head')?.insertAdjacentHTML('beforeend','<span class="zp-action-order"><button type="button" data-action-up aria-label="↑">↑</button><button type="button" data-action-down aria-label="↓">↓</button></span>');
         row.querySelector('[data-action-up]').onclick=()=>{const previous=row.previousElementSibling;if(previous)row.parentElement.insertBefore(row,previous);bindActionOrder();};
         row.querySelector('[data-action-down]').onclick=()=>{const next=row.nextElementSibling;if(next)row.parentElement.insertBefore(next,row);bindActionOrder();};
@@ -1747,7 +1748,7 @@ class ZeitplanAutomationsCard extends ZeitplanCard {
     bindActionRows();
     dialog.querySelector('#event-add-action').onclick=()=>{
       dialog.querySelector('#targets').insertAdjacentHTML('beforeend',this.targetEditor({entity_id:'',service:'homeassistant.turn_on',service_data:{}}));
-      dialog.querySelector('#targets > .target-edit:last-child').dataset.actionId=uid();
+      const added=dialog.querySelector('#targets > .target-edit:last-child');added.dataset.actionId=uid();added.dataset.continueOnError='false';
       bindActionRows();
     };
     dialog.querySelector('#event-close').onclick=()=>dialog.close();dialog.querySelector('#event-cancel').onclick=()=>dialog.close();
@@ -1774,14 +1775,14 @@ class ZeitplanAutomationsCard extends ZeitplanCard {
               else if(preset?.field){const control=panel.querySelector('.label-value');let value=control?.value;if(preset.field.type==='number')value=Number(value);if(value!==undefined){service_data[preset.field.key]=value;value_label=preset.field.label+': '+value;}}
               label_actions[domain]={service,service_data,value_label};
             });
-            return {id:row.dataset.actionId||uid(),type:'service',config:{target:{label_id,service:'homeassistant.turn_on',service_data:{},label_actions},continue_on_error:false}};
+            return {id:row.dataset.actionId||uid(),type:'service',config:{target:{label_id,service:'homeassistant.turn_on',service_data:{},label_actions},continue_on_error:row.dataset.continueOnError==='true'}};
           }
           if(!entity_id)throw new Error(this.t('automation.choose_action_entity'));
           const service=row.querySelector('.service').value,action=this.targetActions(entity_id).find(item=>item.service===service);
           if(!action)throw new Error(this.t('automation.choose_action_entity'));
           const service_data={},field=action.field;let value_label=action.label;
           if(field){let value=row.querySelector('.value')?.value;if(field.type==='number')value=Number(value);if(value!==undefined){service_data[field.key]=value;value_label=field.label+': '+value;}}
-          return {id:row.dataset.actionId||uid(),type:'service',config:{target:{entity_id,service,service_data,value_label},continue_on_error:false}};
+          return {id:row.dataset.actionId||uid(),type:'service',config:{target:{entity_id,service,service_data,value_label},continue_on_error:row.dataset.continueOnError==='true'}};
         });
         if(!actions.length)throw new Error(this.t('validation.target_required'));
         const payload={schema_version:1,id:current?.id||uid(),name,type:'event',enabled:dialog.querySelector('#event-enabled').checked,triggers:[{id:trigger.id||uid(),type:kind,config:cfg}],conditions:current?.conditions??null,actions,source:current?.source||{}};
