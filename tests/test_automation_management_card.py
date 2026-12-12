@@ -1,6 +1,5 @@
 """Contract tests for the shared ZeitPlan automation management card."""
 import json
-import re
 import unittest
 from pathlib import Path
 
@@ -48,7 +47,11 @@ class AutomationManagementCardTests(unittest.TestCase):
         de = json.loads((TRANSLATIONS / "de.json").read_text(encoding="utf-8"))
         en = json.loads((TRANSLATIONS / "en.json").read_text(encoding="utf-8"))
         self.assertEqual(set(de), set(en))
-        referenced = set(re.findall(r"this\\.t\\(['\"]([^'\"]+)", self.source.split("class ZeitplanAutomationsCard", 1)[1]))
+        section = self.source.split("class ZeitplanAutomationsCard", 1)[1]
+        referenced = set()
+        for marker, quote in (("this.t('", "'"), ('this.t("', '"')):
+            for fragment in section.split(marker)[1:]:
+                referenced.add(fragment.split(quote, 1)[0])
         self.assertFalse(referenced - set(de), sorted(referenced - set(de)))
         for key in referenced:
             self.assertTrue(de[key].strip())
