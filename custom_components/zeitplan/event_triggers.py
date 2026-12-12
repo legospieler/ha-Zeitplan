@@ -35,8 +35,17 @@ def validate_event_trigger(trigger_type: str, config: dict[str, Any]) -> dict[st
     if not isinstance(config, dict):
         raise EventTriggerError("Trigger configuration must be an object")
     result = dict(config)
-    entity_id = _entity_id(result.get("entity_id"))
-    result["entity_id"] = entity_id
+    raw_entity_ids = result.get("entity_ids")
+    if raw_entity_ids is None:
+        raw_entity_ids = [result.get("entity_id")]
+    if not isinstance(raw_entity_ids, list) or not raw_entity_ids or len(raw_entity_ids) > 500:
+        raise EventTriggerError("Trigger requires between 1 and 500 entity IDs")
+    entity_ids = list(dict.fromkeys(_entity_id(item) for item in raw_entity_ids))
+    if len(entity_ids) != len(raw_entity_ids):
+        raise EventTriggerError("Trigger entity IDs must be unique")
+    result["entity_ids"] = entity_ids
+    # Keep entity_id as a compatibility alias for existing b1/b2 records.
+    result["entity_id"] = entity_ids[0]
 
     if trigger_type == "state":
         if "from" not in result and "to" not in result:
@@ -60,12 +69,19 @@ def validate_event_trigger(trigger_type: str, config: dict[str, Any]) -> dict[st
         event = result.get("event")
         if event not in PRESENCE_EVENTS:
             raise EventTriggerError("Presence event must be arrival, departure, enter_zone or leave_zone")
-        if entity_id.split(".", 1)[0] not in {"person", "device_tracker"}:
-            raise EventTriggerError("Presence triggers require a person or device_tracker entity")
+        if any(item.split(".", 1)[0] not in {"person", "device_tracker"} for item in entity_ids):
+            raise EventTriggerError("Presence triggers require person or device_tracker entities")
         if event in {"enter_zone", "leave_zone"}:
-            result["zone_entity_id"] = _entity_id(result.get("zone_entity_id"), "zone_entity_id")
-            if not result["zone_entity_id"].startswith("zone."):
-                raise EventTriggerError("Presence zone must be a zone entity")
+            raw_zones = result.get("zone_entity_ids")
+            if raw_zones is None:
+                raw_zones = [result.get("zone_entity_id")]
+            if not isinstance(raw_zones, list) or not raw_zones or len(raw_zones) > 100:
+                raise EventTriggerError("Presence triggers require between 1 and 100 zones")
+            zone_ids = list(dict.fromkeys(_entity_id(item, "zone_entity_id") for item in raw_zones))
+            if len(zone_ids) != len(raw_zones) or any(not item.startswith("zone.") for item in zone_ids):
+                raise EventTriggerError("Presence zones must be unique zone entities")
+            result["zone_entity_ids"] = zone_ids
+            result["zone_entity_id"] = zone_ids[0]
     return result
 
 
@@ -121,14 +137,18 @@ def matches_presence_trigger(
         return old_value != "home" and new_value == "home"
     if event == "departure":
         return old_value == "home" and new_value != "home"
-    zone_value = _zone_value(config["zone_entity_id"], zone_lookup)
-    if zone_value is None:
-        return False
-    if config["zone_entity_id"] == "zone.home":
-        zone_value = "home"
-    if event == "enter_zone":
-        return old_value != zone_value and new_value == zone_value
-    return old_value == zone_value and new_value != zone_value
+    zone_ids = config.get("zone_entity_ids") or [config["zone_entity_id"]]
+    for zone_entity_id in zone_ids:
+        zone_value = _zone_value(zone_entity_id, zone_lookup)
+        if zone_value is None:
+            continue
+        if zone_entity_id == "zone.home":
+            zone_value = "home"
+        if event == "enter_zone" and old_value != zone_value and new_value == zone_value:
+            return True
+        if event == "leave_zone" and old_value == zone_value and new_value != zone_value:
+            return True
+    return False
 
 
 @dataclass(slots=True)
@@ -182,20 +202,21 @@ class EventTriggerManager:
                     config = validate_event_trigger(trigger_type, trigger.config)
                 except EventTriggerError:
                     continue
-                entity_id = config["entity_id"]
-                self._triggers.setdefault(entity_id, []).append((automation, trigger.id, trigger_type, config))
-                entity_ids.add(entity_id)
-                if trigger_type == "numeric_state":
-                    current = _numeric_state(self._get_state(entity_id))
-                    threshold = config["above"] if "above" in config else config["below"]
-                    hysteresis = config["hysteresis"]
-                    # At startup, any value on the non-triggered side arms the
-                    # first crossing. Hysteresis is used for re-arming after a fire.
-                    armed = current is not None and (
-                        current <= threshold if "above" in config
-                        else current >= threshold
-                    )
-                    self._numeric[(automation.id, trigger.id)] = _NumericState(config, armed)
+                for entity_id in config["entity_ids"]:
+                    entity_config = dict(config, entity_id=entity_id)
+                    self._triggers.setdefault(entity_id, []).append((automation, trigger.id, trigger_type, entity_config))
+                    entity_ids.add(entity_id)
+                    if trigger_type == "numeric_state":
+                        current = _numeric_state(self._get_state(entity_id))
+                        threshold = config["above"] if "above" in config else config["below"]
+                        hysteresis = config["hysteresis"]
+                        # At startup, any value on the non-triggered side arms the
+                        # first crossing. Hysteresis is used for re-arming after a fire.
+                        armed = current is not None and (
+                            current <= threshold if "above" in config
+                            else current >= threshold
+                        )
+                        self._numeric[(automation.id, trigger.id, entity_id)] = _NumericState(entity_config, armed)
         if entity_ids:
             self._unsubscribe = self._subscribe(entity_ids, self._async_state_changed)
 
@@ -220,7 +241,7 @@ class EventTriggerManager:
                 except EventTriggerError:
                     matched = False
             elif trigger_type == "numeric_state":
-                key = (automation.id, trigger_id)
+                key = (automation.id, trigger_id, entity_id)
                 runtime = self._numeric.get(key)
                 if runtime is None:
                     continue
