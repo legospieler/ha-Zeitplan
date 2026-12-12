@@ -79,7 +79,7 @@ class DispatcherTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.condition_results, [("automation.one", self.now)])
         self.assertEqual(
             self.action_calls,
-            [("automation.one", "automation.one:trigger", self.now, {"origin": "test"})],
+            [("automation.one", "automation.one:trigger", self.now, {"origin": "test", "_abort_event": self.action_calls[0][3]["_abort_event"]})],
         )
 
     async def test_disabled_automation_is_not_evaluated_or_executed(self):
