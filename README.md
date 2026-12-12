@@ -31,6 +31,10 @@ Deine vorhandenen Home-Assistant-Automationen bleiben davon unberührt. ha-Zeitp
 
 Wenn ha-Zeitplan installiert ist, kannst du in wenigen Schritten deinen ersten Zeitplan erstellen:
 
+Beim Erstellen eines Zeitplans führt dich der Editor schrittweise durch Auslöser, Aktionen und Ausführungstage:
+
+![Dialog zum Erstellen eines Zeitplans](docs/screenshots/df147cd6-71bf-4b39-97c1-602c880586f3.jpeg)
+
 1. Öffne dein Home-Assistant-Dashboard und füge die Karte **Zeitplan – Kalender** hinzu.
 2. Wähle **Zeitplan erstellen**.
 3. Vergib einen Namen, zum Beispiel „Wohnzimmerlicht am Abend“.
@@ -82,10 +86,6 @@ Bedingungen können mit **UND** und **ODER** verbunden und verschachtelt werden.
 Die Detailansicht eines Zeitplans zeigt die konfigurierten Bedingungen und – sofern verfügbar – die aktuelle Prüfung:
 
 ![Zeitplandetails mit Zielentitäten und aktueller Bedingungsprüfung](docs/screenshots/IMG_6763.png)
-
-Beim Erstellen eines Zeitplans führt dich der Editor schrittweise durch Auslöser, Aktionen und Ausführungstage:
-
-![Dialog zum Erstellen eines Zeitplans](docs/screenshots/df147cd6-71bf-4b39-97c1-602c880586f3.jpeg)
 
 Erweiterte Bedingungen wie Anwesenheit, Urlaubsmodus, Binärzustand, Kalender und Saison lassen sich gezielt ergänzen:
 
