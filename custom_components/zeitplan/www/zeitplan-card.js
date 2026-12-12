@@ -1738,18 +1738,19 @@ class ZeitplanAutomationsCard extends ZeitplanCard {
     dialog.querySelector('#event-direction').value=c.above!==undefined?'above':'below';
     ['status','type-entity','area','floor','group','label'].forEach(key=>{const el=dialog.querySelector('#event-filter-'+key);if(el)el.value=triggerFilters[key]||'';});
     dialog.querySelector('#event-presence').value=c.event||'arrival';
+    const selectedEntityValues=new Set(selectedEntityIds);
     const filterEntities=()=>{
       const values={status:dialog.querySelector('#event-filter-status').value,type:dialog.querySelector('#event-filter-type-entity').value,area:dialog.querySelector('#event-filter-area').value,floor:dialog.querySelector('#event-filter-floor').value,group:dialog.querySelector('#event-filter-group').value,label:dialog.querySelector('#event-filter-label').value};
-      const current=[...entitySelect.selectedOptions].map(option=>option.value);
+      [...entitySelect.selectedOptions].forEach(option=>selectedEntityValues.add(option.value));
       const search=(dialog.querySelector('#event-entity-search')?.value||'').trim().toLocaleLowerCase();
       const presence=type.value==='presence';
       const filtered=entityOptions.filter(item=>(!presence||['person','device_tracker'].includes(item.domain))&&(!values.status||item.status===values.status)&&(!values.type||item.domain===values.type)&&(!values.area||item.area===values.area)&&(!values.floor||item.floor===values.floor)&&(!values.group||item.groups.includes(values.group))&&(!values.label||item.labels.includes(values.label))&&(!search||(item.name+' '+item.id).toLocaleLowerCase().includes(search)));
       entitySelect.innerHTML=filtered.map(item=>'<option value="'+esc(item.id)+'">'+esc(item.name)+' ('+esc(item.id)+')</option>').join('');
-      [...entitySelect.options].forEach(option=>{option.selected=current.includes(option.value)||selectedEntityIds.includes(option.value);});
+      [...entitySelect.options].forEach(option=>{option.selected=selectedEntityValues.has(option.value);});
     };
     const show=()=>{const v=type.value;dialog.querySelector('#event-state-fields').hidden=v!=='state';dialog.querySelector('#event-numeric-fields').hidden=v!=='numeric_state';dialog.querySelector('#event-presence-fields').hidden=v!=='presence';dialog.querySelector('#event-zone').hidden=!['enter_zone','leave_zone'].includes(dialog.querySelector('#event-presence').value);entitySelect.multiple=modeSelect.value==='advanced';entitySelect.size=modeSelect.value==='advanced'?7:5;dialog.querySelector('#event-advanced-selection').open=modeSelect.value==='advanced';const zoneSelect=dialog.querySelector('#event-zone');zoneSelect.multiple=modeSelect.value==='advanced';zoneSelect.size=modeSelect.value==='advanced'?4:1;filterEntities();};
     dialog.querySelectorAll('[id^="event-filter-"]').forEach(el=>el.onchange=filterEntities);
-    type.onchange=show;modeSelect.onchange=show;dialog.querySelector('#event-presence').onchange=show;dialog.querySelector('#event-entity-search').oninput=filterEntities;dialog.querySelector('#event-advanced-selection').addEventListener('toggle',event=>{modeSelect.value=event.currentTarget.open?'advanced':'simple';show();});show();
+    type.onchange=show;modeSelect.onchange=show;dialog.querySelector('#event-presence').onchange=show;dialog.querySelector('#event-entity-search').oninput=filterEntities;entitySelect.addEventListener('change',()=>{const visible=[...entitySelect.options].map(option=>option.value);visible.forEach(id=>{if(![...entitySelect.options].find(option=>option.value===id&&option.selected))selectedEntityValues.delete(id);});[...entitySelect.selectedOptions].forEach(option=>selectedEntityValues.add(option.value));});dialog.querySelector('#event-advanced-selection').addEventListener('toggle',event=>{modeSelect.value=event.currentTarget.open?'advanced':'simple';show();});show();
     [...entitySelect.options].forEach(option=>option.selected=selectedEntityIds.includes(option.value));
     [...dialog.querySelector('#event-zone').options].forEach(option=>option.selected=selectedZoneIds.includes(option.value));
     const bindActionOrder=()=>dialog.querySelectorAll('#targets > .target-edit').forEach((row,index)=>{
@@ -1776,7 +1777,7 @@ class ZeitplanAutomationsCard extends ZeitplanCard {
     dialog.querySelector('#event-close').onclick=()=>dialog.close();dialog.querySelector('#event-cancel').onclick=()=>dialog.close();
     dialog.querySelector('#event-save').onclick=async()=>{
       try{
-        const name=dialog.querySelector('#event-name').value.trim(),kind=type.value,entities=[...dialog.querySelector('#event-trigger-entity').selectedOptions].map(option=>option.value);
+        const name=dialog.querySelector('#event-name').value.trim(),kind=type.value,entities=[...new Set([...selectedEntityValues,...[...dialog.querySelector('#event-trigger-entity').selectedOptions].map(option=>option.value)])];
         if(!name)throw new Error(this.t('automation.name_required'));if(!entities.length)throw new Error(this.t('automation.choose_entity'));
         if(modeSelect.value==='simple'&&entities.length>1)entities.splice(1);
         const cfg={entity_id:entities[0],entity_ids:entities,selection_mode:modeSelect.value,filters:{status:dialog.querySelector('#event-filter-status').value,type:dialog.querySelector('#event-filter-type-entity').value,area:dialog.querySelector('#event-filter-area').value,floor:dialog.querySelector('#event-filter-floor').value,group:dialog.querySelector('#event-filter-group').value,label:dialog.querySelector('#event-filter-label').value}};
