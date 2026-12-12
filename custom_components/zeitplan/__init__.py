@@ -1569,6 +1569,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     raise AutomationError("service_data muss ein Objekt sein")
                 if "entity_id" in service_data and service_data["entity_id"] != entity_id:
                     raise AutomationError("service_data.entity_id muss mit dem Aktionsziel übereinstimmen")
+                if any(key in service_data for key in ("target", "area_id", "device_id", "floor_id")):
+                    raise AutomationError("Dienstaktionen dürfen keine zusätzlichen Bereichs-, Geräte- oder Etagenziele enthalten")
                 if "continue_on_error" in config and type(config["continue_on_error"]) is not bool:
                     raise AutomationError("continue_on_error muss ein Wahrheitswert sein")
                 normalized_actions.append({
