@@ -83,6 +83,18 @@ class AutomationModelTests(unittest.TestCase):
             with self.subTest(data=data), self.assertRaises(automation.AutomationError):
                 automation.validate_automation(data)
 
+    def test_execution_policy_round_trips_and_validates_cooldown(self):
+        data = self.valid()
+        data["execution"] = {"cooldown_seconds": 45}
+        result = automation.validate_automation(data)
+        self.assertEqual(result.execution, {"cooldown_seconds": 45.0})
+        self.assertEqual(result.to_dict()["execution"], {"cooldown_seconds": 45.0})
+        for invalid in (-1, 86401, True, "30", float("inf")):
+            invalid_data = self.valid()
+            invalid_data["execution"] = {"cooldown_seconds": invalid}
+            with self.subTest(value=invalid), self.assertRaises(automation.AutomationError):
+                automation.validate_automation(invalid_data)
+
     def test_legacy_adapter_preserves_schedule_and_target_payloads(self):
         schedule = self.legacy_schedule()
         adapted = automation.schedule_to_automation(schedule)
