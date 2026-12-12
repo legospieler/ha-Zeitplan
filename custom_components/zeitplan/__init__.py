@@ -24,9 +24,6 @@ from .access_control import (empty_access_control, normalize_access_control, pro
 from .security import async_execute_as_creator, get_authorized_upcoming_events
 from .model import ScheduleError, async_condition_matches, async_condition_report, condition_matches, resolve_label_target_action, season_matches, validate_schedule
 from .scheduler import ScheduleEngine
-from .automation import schedule_to_automation, validate_automation, AutomationError
-from .event_triggers import EventTriggerManager, EventTriggerError, validate_event_trigger
-from .dispatcher import AutomationDispatcher
 from .season_days import (DEFAULT_GERMAN_SEASON_DAYS, DEFAULT_ISLAMIC_SEASON_DAYS, normalize_season_days, normalize_season_settings, season_day_date, validate_season_day)
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,7 +40,7 @@ def _platforms_for_entry(entry: ConfigEntry) -> list:
     return platforms
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.7.0b2.js"
+CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.6.2.js"
 LEGACY_CARD_RESOURCE_URLS = (
     "/zeitplan/zeitplan-card-0.6.2-beta.3.js",
     "/zeitplan/zeitplan-card-0.6.2-beta.2.js",
@@ -378,23 +375,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except (ScheduleError, ValueError, TypeError, KeyError):
             _LOGGER.exception("Invalid stored schedule ignored: %s", raw.get("id", "?"))
 
-    automations = []
-    used_automation_ids = {item["id"] for item in schedules}
-    for raw in saved.get("automations", []):
-        try:
-            automation = validate_automation(raw)
-            if automation.id in used_automation_ids:
-                raise AutomationError(f"Duplicate automation ID: {automation.id}")
-            used_automation_ids.add(automation.id)
-            if automation.automation_type != "event":
-                raise AutomationError("Only event automations are supported by this trigger provider")
-            if automation.source.get("kind") != "native_event" or not isinstance(automation.source.get("created_by"), str):
-                raise AutomationError("Stored event automation has invalid creator metadata")
-            for trigger in automation.triggers:
-                validate_event_trigger(trigger.type, trigger.config)
-            automations.append(automation)
-        except (AutomationError, EventTriggerError, ValueError, TypeError, KeyError):
-            _LOGGER.exception("Invalid stored event automation ignored: %s", raw.get("id", "?") if isinstance(raw, dict) else "?")
     season_days = normalize_season_days(saved.get("season_days"))
     catalogue_version = int(saved.get("season_catalogue_version", 0) or 0)
     if catalogue_version < 2:
@@ -407,7 +387,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data: dict[str, Any] = {
         "store": store,
         "schedules": schedules,
-        "automations": automations,
         "history": saved.get("history", []),
         "history_retention_days": normalize_history_retention_days(saved.get("history_retention_days", 90)),
         "entity_locks": saved.get("entity_locks") or {},
@@ -429,7 +408,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         async with data["persist_lock"]:
             payload = {
                 "schedules": data["schedules"],
-                "automations": [item.to_dict() for item in data["automations"]],
                 "history": data["history"],
                 "history_retention_days": data["history_retention_days"],
                 "entity_locks": data["entity_locks"],
@@ -534,16 +512,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         data["history"].append(entry)
         data["history"] = prune_history_entries(data["history"], data["history_retention_days"])
 
-    async def execute_legacy_actions(schedule: dict[str, Any], due, abort_event=None) -> bool:
-        """Run legacy targets after the shared dispatcher approved the automation."""
+    async def execute(schedule: dict[str, Any], due) -> None:
+        """Evaluate once, then run each target independently and sequentially."""
         current = next((item for item in data["schedules"] if item.get("id") == schedule.get("id")), None)
         if current is None:
-            return False
+            return
         schedule = current
         if not schedule.get("enabled", True):
             log(schedule, "skipped", "Zeitplan deaktiviert", due)
             await persist()
-            return False
+            return
+
+        condition_ok, reason = await async_condition_matches(hass, schedule.get("condition"), due)
+        if not condition_ok:
+            log(schedule, "skipped", f"Bedingung nicht erfüllt: {reason}", due)
+            await persist()
+            return
 
         # Resolve label targets at execution time so newly assigned entities are included.
         # The registry snapshot is cached and invalidated by HA registry update events.
@@ -572,11 +556,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         ran = 0
         for index, target in enumerate(expanded_targets, start=1):
-            if abort_event is not None and abort_event.is_set():
-                for remaining in expanded_targets[index - 1:]:
-                    remaining_id = remaining.get('entity_id')
-                    log(schedule, 'aborted', f'{remaining_id}: Ausführung kontrolliert abgebrochen', due, entity_id=remaining_id, label_id=remaining.get('label_id'))
-                break
             latest = next((item for item in data["schedules"] if item.get("id") == schedule.get("id")), None)
             if latest is None or latest is not schedule or not latest.get("enabled", True):
                 for remaining in expanded_targets[index - 1:]:
@@ -641,138 +620,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if ran == 0:
             log(schedule, "skipped", "Keine Zielaktion wurde ausgeführt", due)
         await persist()
-        return ran > 0
-
-    def resolve_automation(automation_id: str):
-        native = next((item for item in data["automations"] if item.id == automation_id), None)
-        if native is not None:
-            return native
-        current = next(
-            (item for item in data["schedules"] if item.get("id") == automation_id),
-            None,
-        )
-        return schedule_to_automation(current) if current is not None else None
-
-    async def evaluate_automation_conditions(automation, triggered_at):
-        return await async_condition_matches(hass, automation.conditions, triggered_at)
-
-    async def execute_automation_actions(automation, trigger_id, triggered_at, payload):
-        if automation.source.get("kind") == "native_event":
-            creator_schedule = {"created_by": automation.source.get("created_by")}
-            audit_context = {"id": automation.id, "name": automation.name, "targets": []}
-            ran = 0
-            for index, action in enumerate(automation.actions, start=1):
-                abort_event = payload.get("_abort_event")
-                if abort_event is not None and abort_event.is_set():
-                    break
-                if action.type != "service":
-                    raise RuntimeError(f"Nicht unterstützter Aktionstyp: {action.type}")
-                config = action.config
-                target = config.get("target")
-                if target is None:
-                    # Backward compatibility for automations saved by 0.7.0b1.
-                    target = {
-                        "entity_id": config["entity_id"],
-                        "service": f"{config['domain']}.{config['service']}",
-                        "service_data": config.get("service_data", {}),
-                    }
-                label_id = target.get("label_id")
-                if label_id:
-                    _labels, entity_labels = _get_cached_label_data(hass, data["label_cache"])
-                    matching_ids = sorted(entity_id for entity_id, assigned in entity_labels.items()
-                                          if label_id in assigned and hass.states.get(entity_id) is not None)
-                    if len(matching_ids) > 500:
-                        raise RuntimeError(f"Label {label_id} überschreitet das Sicherheitslimit von 500 Entitäten")
-                    expanded_targets = [resolve_label_target_action(target, entity_id) for entity_id in matching_ids]
-                else:
-                    expanded_targets = [target]
-                for resolved in expanded_targets:
-                    if abort_event is not None and abort_event.is_set():
-                        break
-                    entity_id = resolved.get("entity_id")
-                    if resolved.get("_no_action"):
-                        log(audit_context, "skipped", f"Ereignisaktion {index}: {entity_id}: Keine Aktion für diesen Entitätstyp", triggered_at, entity_id=entity_id, label_id=label_id)
-                        continue
-                    service_name = resolved.get("service")
-                    if not isinstance(entity_id, str) or not isinstance(service_name, str) or "." not in service_name:
-                        raise RuntimeError("Aktionsziel oder Dienst ist ungültig")
-                    domain, service = service_name.split(".", 1)
-                    service_data = dict(resolved.get("service_data", {}))
-                    service_data["entity_id"] = entity_id
-                    try:
-                        executed, denial_reason = await async_execute_as_creator(
-                            hass, creator_schedule, entity_id, domain, service,
-                            service_data, Context, "control",
-                        )
-                        if not executed:
-                            raise PermissionError(denial_reason or "Aktion nicht berechtigt")
-                        ran += 1
-                        log(audit_context, "executed", f"Ereignisaktion {index}: {entity_id}: {domain}.{service}", triggered_at, entity_id=entity_id, label_id=label_id)
-                        await persist()
-                    except Exception as err:
-                        log(audit_context, "error", f"Ereignisaktion {index}: {entity_id}: {type(err).__name__}: {err}", triggered_at, entity_id=entity_id, label_id=label_id)
-                        await persist()
-                        if not config.get("continue_on_error", False):
-                            raise
-            return ran > 0
-        schedule_id = automation.source.get("schedule_id")
-        current = next(
-            (item for item in data["schedules"] if item.get("id") == schedule_id),
-            None,
-        )
-        if current is None:
-            return False
-        return await execute_legacy_actions(current, triggered_at, payload.get("_abort_event"))
-
-    async def log_dispatch(automation_id, status, message, triggered_at):
-        current = next(
-            (item for item in data["schedules"] if item.get("id") == automation_id),
-            None,
-        )
-        if current is None:
-            native = next((item for item in data["automations"] if item.id == automation_id), None)
-            current = {"id": automation_id, "name": native.name if native else automation_id, "targets": []}
-        log(current, status, message, triggered_at)
-        await persist()
-
-    dispatcher = AutomationDispatcher(
-        resolve_automation=resolve_automation,
-        evaluate_conditions=evaluate_automation_conditions,
-        execute_actions=execute_automation_actions,
-        log=log_dispatch,
-        max_concurrent=1,
-    )
-    data["dispatcher"] = dispatcher
-    entry.async_on_unload(dispatcher.stop)
-
-    from homeassistant.helpers.event import async_track_state_change_event
-    from homeassistant.util import dt as dt_util
-
-    event_trigger_manager = EventTriggerManager(
-        get_automations=lambda: data["automations"],
-        dispatch=dispatcher.async_dispatch,
-        subscribe=lambda entity_ids, callback: async_track_state_change_event(
-            hass, entity_ids, callback
-        ),
-        get_state=hass.states.get,
-        zone_lookup=hass.states.get,
-        now=dt_util.now,
-    )
-    data["event_trigger_manager"] = event_trigger_manager
-    event_trigger_manager.start()
-    entry.async_on_unload(event_trigger_manager.stop)
-
-    async def execute(schedule: dict[str, Any], due) -> None:
-        """Route legacy time occurrences through the shared automation dispatcher."""
-        # Validate the adapter representation before dispatching. The dispatcher
-        # resolves the latest stored definition again after acquiring its lock.
-        definition = schedule_to_automation(schedule)
-        await dispatcher.async_dispatch(
-            definition.id,
-            f"{definition.id}:time",
-            due,
-            {"source": "legacy_schedule"},
-        )
 
     async def safety_changed(status: dict[str, Any]) -> None:
         data["engine_safety"] = dict(status)
@@ -1559,149 +1406,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await persist()
         engine.reschedule()
         connection.send_result(msg["id"], True)
-    @websocket_api.websocket_command({vol.Required("type"): "zeitplan/automation/list"})
-    @websocket_api.async_response
-    async def ws_automation_list(hass, connection, msg):
-        if not require_admin(connection, msg["id"]):
-            return
-        connection.send_result(msg["id"], [item.to_dict() for item in data["automations"]])
-
-    @websocket_api.websocket_command({
-        vol.Required("type"): "zeitplan/automation/save",
-        vol.Required("automation"): dict,
-    })
-    @websocket_api.async_response
-    async def ws_automation_save(hass, connection, msg):
-        if not require_admin(connection, msg["id"]):
-            return
-        try:
-            candidate = validate_automation(msg["automation"])
-            if any(item.get("id") == candidate.id for item in data["schedules"]):
-                raise AutomationError("Die ID wird bereits von einem Zeitplan verwendet")
-            if candidate.automation_type != "event":
-                raise AutomationError("Dieser Speichervorgang unterstützt nur Ereignis-Automationen")
-            for trigger in candidate.triggers:
-                normalized_trigger = validate_event_trigger(trigger.type, trigger.config)
-                if hass.states.get(normalized_trigger["entity_id"]) is None:
-                    raise AutomationError(f"Trigger-Entität {normalized_trigger['entity_id']} ist nicht vorhanden")
-                zone_entity_id = normalized_trigger.get("zone_entity_id")
-                if zone_entity_id and hass.states.get(zone_entity_id) is None:
-                    raise AutomationError(f"Zone {zone_entity_id} ist nicht vorhanden")
-            _validate_condition_entities(hass, candidate.conditions)
-            normalized_actions = []
-            for action in candidate.actions:
-                if action.type != "service":
-                    raise AutomationError(f"Nicht unterstützter Aktionstyp: {action.type}")
-                config = dict(action.config)
-                target = config.get("target")
-                if target is None:
-                    # Accept existing 0.7.0b1 action records without migration.
-                    entity_id = config.get("entity_id")
-                    domain = config.get("domain")
-                    service = config.get("service")
-                    service_data = config.get("service_data", {})
-                    if not isinstance(entity_id, str) or hass.states.get(entity_id) is None:
-                        raise AutomationError(f"Aktionsziel {entity_id!r} ist nicht vorhanden")
-                    if not isinstance(domain, str) or not domain or not isinstance(service, str) or not service:
-                        raise AutomationError("Jede Dienstaktion benötigt Domain und Dienst")
-                    if not hass.services.has_service(domain, service) or not isinstance(service_data, dict):
-                        raise AutomationError("Ungültige Dienstkonfiguration")
-                    if "entity_id" in service_data and service_data["entity_id"] != entity_id:
-                        raise AutomationError("service_data.entity_id muss mit dem Aktionsziel übereinstimmen")
-                    if any(key in service_data for key in ("target", "area_id", "device_id", "floor_id")):
-                        raise AutomationError("Dienstaktionen dürfen keine zusätzlichen Bereichs-, Geräte- oder Etagenziele enthalten")
-                    normalized_config = {"entity_id": entity_id, "domain": domain, "service": service, "service_data": service_data}
-                else:
-                    if not isinstance(target, dict):
-                        raise AutomationError("Aktionsziel muss ein Objekt sein")
-                    target = dict(target)
-                    label_id = target.get("label_id")
-                    if label_id:
-                        labels, _entity_labels = _get_cached_label_data(hass, data["label_cache"])
-                        if not isinstance(label_id, str) or label_id not in {entry["label_id"] for entry in labels}:
-                            raise AutomationError(f"Label {label_id} ist nicht vorhanden")
-                        matching_ids = [
-                            entity_id for entity_id, assigned in _entity_labels.items()
-                            if label_id in assigned and hass.states.get(entity_id) is not None
-                        ]
-                        if not matching_ids:
-                            raise AutomationError(f"Dem Label {label_id} sind keine aktiven Entitäten zugeordnet")
-                        if len(matching_ids) > 500:
-                            raise AutomationError("Ein Label darf höchstens 500 aktive Entitäten schalten")
-                        label_actions = target.get("label_actions", {})
-                        if not isinstance(label_actions, dict):
-                            raise AutomationError("Label-Aktionen müssen ein Objekt sein")
-                        for domain_name, label_action in label_actions.items():
-                            if not isinstance(label_action, dict):
-                                raise AutomationError("Ungültige Label-Aktion")
-                            if label_action.get("action") == "none":
-                                continue
-                            service_name = label_action.get("service")
-                            if not isinstance(service_name, str) or "." not in service_name:
-                                raise AutomationError(f"Ungültiger Dienst für Label-Entitätstyp {domain_name}")
-                            service_domain, service = service_name.split(".", 1)
-                            service_data = label_action.get("service_data", {})
-                            if (not service_domain or not service or not hass.services.has_service(service_domain, service)
-                                    or not isinstance(service_data, dict)
-                                    or any(key in service_data for key in ("entity_id", "target", "area_id", "device_id", "floor_id"))):
-                                raise AutomationError(f"Ungültige Dienstkonfiguration für Label-Entitätstyp {domain_name}")
-                    else:
-                        entity_id = target.get("entity_id")
-                        service_name = target.get("service")
-                        service_data = target.get("service_data", {})
-                        if not isinstance(entity_id, str) or hass.states.get(entity_id) is None:
-                            raise AutomationError(f"Aktionsziel {entity_id!r} ist nicht vorhanden")
-                        if not isinstance(service_name, str) or "." not in service_name:
-                            raise AutomationError("Jede Aktion benötigt einen gültigen Dienst")
-                        service_domain, service = service_name.split(".", 1)
-                        if (not service_domain or not service or not hass.services.has_service(service_domain, service)
-                                or not isinstance(service_data, dict)
-                                or any(key in service_data for key in ("entity_id", "target", "area_id", "device_id", "floor_id"))):
-                            raise AutomationError(f"Ungültige Dienstkonfiguration für {service_name}")
-                    normalized_config = {"target": target}
-                if "continue_on_error" in config and type(config["continue_on_error"]) is not bool:
-                    raise AutomationError("continue_on_error muss ein Wahrheitswert sein")
-                normalized_config["continue_on_error"] = config.get("continue_on_error", False)
-                normalized_actions.append({"id": action.id, "type": action.type, "config": normalized_config})
-            existing = next((item for item in data["automations"] if item.id == candidate.id), None)
-            user = connection.user
-            creator_id = (
-                existing.source.get("created_by")
-                if existing is not None
-                else getattr(user, "id", None)
-            )
-            if not creator_id:
-                raise AutomationError("Der Ersteller der Automation konnte nicht ermittelt werden")
-            payload = candidate.to_dict()
-            payload["actions"] = normalized_actions
-            payload["source"] = {"kind": "native_event", "created_by": creator_id}
-            normalized = validate_automation(payload)
-            data["automations"] = [
-                item for item in data["automations"] if item.id != normalized.id
-            ] + [normalized]
-            await persist()
-            event_trigger_manager.refresh()
-            connection.send_result(msg["id"], normalized.to_dict())
-        except (AutomationError, EventTriggerError, ScheduleError, ValueError, TypeError, KeyError) as err:
-            connection.send_error(msg["id"], "invalid_automation", str(err))
-
-    @websocket_api.websocket_command({
-        vol.Required("type"): "zeitplan/automation/delete",
-        vol.Required("automation_id"): str,
-    })
-    @websocket_api.async_response
-    async def ws_automation_delete(hass, connection, msg):
-        if not require_admin(connection, msg["id"]):
-            return
-        existing = next((item for item in data["automations"] if item.id == msg["automation_id"]), None)
-        if existing is None:
-            connection.send_error(msg["id"], "not_found", "Automation nicht gefunden")
-            return
-        data["automations"] = [item for item in data["automations"] if item.id != msg["automation_id"]]
-        await persist()
-        event_trigger_manager.refresh()
-        connection.send_result(msg["id"], True)
-
     command_handlers = {
         handler._ws_command: handler
         for handler in (
@@ -1710,7 +1414,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ws_toggle, ws_entity_toggle, ws_upcoming, ws_entity_global_toggle,
             ws_safety_resume, ws_season_settings_save, ws_season_day_save,
             ws_season_day_delete, ws_history_settings,
-            ws_automation_list, ws_automation_save, ws_automation_delete,
         )
     }
     data["websocket_handlers"] = command_handlers
