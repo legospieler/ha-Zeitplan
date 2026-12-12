@@ -79,3 +79,23 @@ Entitätssperren, Benutzerberechtigungen, Service-Aufrufe, Reihenfolge und
 `continue_on_error` ändern sich nicht. Es gibt weiterhin keine
 Speichermigration und keine neuen Event- oder Heizungs-Trigger. Wiederholungs-,
 Cooldown-, Mindestlaufzeit- und Abbruchregeln bleiben Folgearbeiten.
+
+
+## Schritt 3: Wiederholungs- und Abbruchsteuerung
+
+Der Dispatcher unterstützt eine optionale Cooldown-Zeit je Automation
+(`execution.cooldown_seconds`, 0 bis 86400 Sekunden). Sie beginnt erst nach
+einer erfolgreich abgeschlossenen Ausführung. Während des Cooldowns werden
+weitere Trigger protokolliert und nicht ausgeführt. Der Cooldown kann gezielt
+oder global über `reset_cooldown()` zurückgesetzt werden.
+
+Ein Abbruch erfolgt kooperativ über `abort(automation_id)`. Wartende Läufe
+werden vor dem Start beendet; laufende Aktionshandler erhalten ein
+`asyncio.Event` im Ausführungskontext und können zwischen Aktionen darauf
+reagieren. Bereits an Home Assistant übergebene Service-Aufrufe werden nicht
+zurückgenommen. Beim Entladen setzt `stop()` alle Abbruchsignale und sperrt
+neue Ausführungen.
+
+Eine Mindestlaufzeit ist bewusst noch nicht enthalten: Sie benötigt
+zustandsbehaftete Aktionen mit definierter Aktivierungs- und Rücksetzlogik.
+Ein bloßer Timer im einmaligen Aktionslauf wäre fachlich wirkungslos.
