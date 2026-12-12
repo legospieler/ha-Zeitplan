@@ -95,12 +95,12 @@ class EventTriggerManagerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.dispatches[0][3]["to_state"], "on")
 
     async def test_numeric_above_hysteresis_prevents_threshold_chatter(self):
-        self.current_states["sensor.temperature"] = state("17")
+        self.current_states["sensor.temperature"] = state("19")
         self.automations = [automation("numeric_state", {
             "entity_id": "sensor.temperature", "above": 20, "hysteresis": 2
         })]
         self.manager.start()
-        await self.fire("sensor.temperature", state("17"), state("20.5"))
+        await self.fire("sensor.temperature", state("19"), state("20.5"))
         await self.fire("sensor.temperature", state("20.5"), state("21"))
         await self.fire("sensor.temperature", state("21"), state("17"))
         await self.fire("sensor.temperature", state("17"), state("20.2"))
