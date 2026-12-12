@@ -178,7 +178,7 @@ class EventTriggerManager:
         self._now = now or (lambda: datetime.now(timezone.utc))
         self._unsubscribe: Callable[[], None] | None = None
         self._triggers: dict[str, list[tuple[Any, str, str, dict[str, Any]]]] = {}
-        self._numeric: dict[tuple[str, str], _NumericState] = {}
+        self._numeric: dict[tuple[str, str, str], _NumericState] = {}
 
     def start(self) -> None:
         self.refresh()
