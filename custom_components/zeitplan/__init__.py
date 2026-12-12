@@ -1618,8 +1618,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     label_id = target.get("label_id")
                     if label_id:
                         labels, _entity_labels = _get_cached_label_data(hass, data["label_cache"])
-                        if label_id not in {entry["label_id"] for entry in labels}:
+                        if not isinstance(label_id, str) or label_id not in {entry["label_id"] for entry in labels}:
                             raise AutomationError(f"Label {label_id} ist nicht vorhanden")
+                        matching_ids = [
+                            entity_id for entity_id, assigned in _entity_labels.items()
+                            if label_id in assigned and hass.states.get(entity_id) is not None
+                        ]
+                        if not matching_ids:
+                            raise AutomationError(f"Dem Label {label_id} sind keine aktiven Entitäten zugeordnet")
+                        if len(matching_ids) > 500:
+                            raise AutomationError("Ein Label darf höchstens 500 aktive Entitäten schalten")
                         label_actions = target.get("label_actions", {})
                         if not isinstance(label_actions, dict):
                             raise AutomationError("Label-Aktionen müssen ein Objekt sein")
@@ -1633,7 +1641,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                                 raise AutomationError(f"Ungültiger Dienst für Label-Entitätstyp {domain_name}")
                             service_domain, service = service_name.split(".", 1)
                             service_data = label_action.get("service_data", {})
-                            if not hass.services.has_service(service_domain, service) or not isinstance(service_data, dict):
+                            if (not service_domain or not service or not hass.services.has_service(service_domain, service)
+                                    or not isinstance(service_data, dict)
+                                    or any(key in service_data for key in ("entity_id", "target", "area_id", "device_id", "floor_id"))):
                                 raise AutomationError(f"Ungültige Dienstkonfiguration für Label-Entitätstyp {domain_name}")
                     else:
                         entity_id = target.get("entity_id")
@@ -1644,7 +1654,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                         if not isinstance(service_name, str) or "." not in service_name:
                             raise AutomationError("Jede Aktion benötigt einen gültigen Dienst")
                         service_domain, service = service_name.split(".", 1)
-                        if not hass.services.has_service(service_domain, service) or not isinstance(service_data, dict):
+                        if (not service_domain or not service or not hass.services.has_service(service_domain, service)
+                                or not isinstance(service_data, dict)
+                                or any(key in service_data for key in ("entity_id", "target", "area_id", "device_id", "floor_id"))):
                             raise AutomationError(f"Ungültige Dienstkonfiguration für {service_name}")
                     normalized_config = {"target": target}
                 if "continue_on_error" in config and type(config["continue_on_error"]) is not bool:
