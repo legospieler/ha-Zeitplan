@@ -24,7 +24,8 @@ from .access_control import (empty_access_control, normalize_access_control, pro
 from .security import async_execute_as_creator, get_authorized_upcoming_events
 from .model import ScheduleError, async_condition_matches, async_condition_report, condition_matches, resolve_label_target_action, season_matches, validate_schedule
 from .scheduler import ScheduleEngine
-from .automation import schedule_to_automation
+from .automation import schedule_to_automation, validate_automation, AutomationError
+from .event_triggers import EventTriggerManager, EventTriggerError, validate_event_trigger
 from .dispatcher import AutomationDispatcher
 from .season_days import (DEFAULT_GERMAN_SEASON_DAYS, DEFAULT_ISLAMIC_SEASON_DAYS, normalize_season_days, normalize_season_settings, season_day_date, validate_season_day)
 
@@ -377,6 +378,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except (ScheduleError, ValueError, TypeError, KeyError):
             _LOGGER.exception("Invalid stored schedule ignored: %s", raw.get("id", "?"))
 
+    automations = []
+    for raw in saved.get("automations", []):
+        try:
+            automation = validate_automation(raw)
+            if automation.automation_type != "event":
+                raise AutomationError("Only event automations are supported by this trigger provider")
+            for trigger in automation.triggers:
+                validate_event_trigger(trigger.type, trigger.config)
+            automations.append(automation)
+        except (AutomationError, EventTriggerError, ValueError, TypeError, KeyError):
+            _LOGGER.exception("Invalid stored event automation ignored: %s", raw.get("id", "?"))
     season_days = normalize_season_days(saved.get("season_days"))
     catalogue_version = int(saved.get("season_catalogue_version", 0) or 0)
     if catalogue_version < 2:
@@ -389,6 +401,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data: dict[str, Any] = {
         "store": store,
         "schedules": schedules,
+        "automations": automations,
         "history": saved.get("history", []),
         "history_retention_days": normalize_history_retention_days(saved.get("history_retention_days", 90)),
         "entity_locks": saved.get("entity_locks") or {},
@@ -410,6 +423,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         async with data["persist_lock"]:
             payload = {
                 "schedules": data["schedules"],
+                "automations": [item.to_dict() for item in data["automations"]],
                 "history": data["history"],
                 "history_retention_days": data["history_retention_days"],
                 "entity_locks": data["entity_locks"],
