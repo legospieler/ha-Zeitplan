@@ -468,6 +468,7 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("this.data?.entity_labels?.[id]", self.source)
         self.assertIn("['person','device_tracker'].includes(item.domain)", self.source)
         self.assertIn("this.data?.zones||[]", self.source)
+        self.assertIn("selectedEntityIds.length>1||selectedZoneIds.length>1", self.source)
         for locale in ("de", "en"):
             translations = json.loads((JS.parents[1] / "www" / "translations" / f"{locale}.json").read_text(encoding="utf-8"))
             for key in (
