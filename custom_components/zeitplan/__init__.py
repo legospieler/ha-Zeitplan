@@ -384,11 +384,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             automation = validate_automation(raw)
             if automation.automation_type != "event":
                 raise AutomationError("Only event automations are supported by this trigger provider")
+            if automation.source.get("kind") != "native_event" or not isinstance(automation.source.get("created_by"), str):
+                raise AutomationError("Stored event automation has invalid creator metadata")
             for trigger in automation.triggers:
                 validate_event_trigger(trigger.type, trigger.config)
             automations.append(automation)
         except (AutomationError, EventTriggerError, ValueError, TypeError, KeyError):
-            _LOGGER.exception("Invalid stored event automation ignored: %s", raw.get("id", "?"))
+            _LOGGER.exception("Invalid stored event automation ignored: %s", raw.get("id", "?") if isinstance(raw, dict) else "?")
     season_days = normalize_season_days(saved.get("season_days"))
     catalogue_version = int(saved.get("season_catalogue_version", 0) or 0)
     if catalogue_version < 2:
@@ -712,6 +714,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(dispatcher.stop)
 
     from homeassistant.helpers.event import async_track_state_change_event
+    from homeassistant.util import dt as dt_util
 
     event_trigger_manager = EventTriggerManager(
         get_automations=lambda: data["automations"],
@@ -721,6 +724,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ),
         get_state=hass.states.get,
         zone_lookup=hass.states.get,
+        now=dt_util.now,
     )
     data["event_trigger_manager"] = event_trigger_manager
     event_trigger_manager.start()
