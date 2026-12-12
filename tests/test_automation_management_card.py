@@ -53,6 +53,10 @@ class AutomationManagementCardTests(unittest.TestCase):
         integration = (ROOT / "custom_components" / "zeitplan" / "__init__.py").read_text(encoding="utf-8")
         self.assertIn('target = config.get("target")', integration)
         self.assertIn('resolve_label_target_action(target, entity_id)', integration)
+        self.assertIn('Dem Label {label_id} sind keine aktiven Entitäten zugeordnet', integration)
+        self.assertIn('Ein Label darf höchstens 500 aktive Entitäten schalten', integration)
+        self.assertIn('data-action-up', self.source)
+        self.assertIn('continue_on_error:row.dataset.continueOnError', self.source)
         self.assertIn('Backward compatibility for automations saved by 0.7.0b1', integration)
         self.assertIn('normalized_actions.append({"id": action.id, "type": action.type, "config": normalized_config})', integration)
 
