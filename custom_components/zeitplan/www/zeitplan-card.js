@@ -1,7 +1,7 @@
 /* Zeitplan Lovelace card – local Home Assistant websocket UI */
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
-const CARD_HOST_SELECTOR = ':is(zeitplan-roles-card,zeitplan-groups-card,zeitplan-season-card,zeitplan-entities-card,zeitplan-calendar-card,zeitplan-schedules-card,zeitplan-history-card,zeitplan-automations-card)';
+const CARD_HOST_SELECTOR = ':is(zeitplan-roles-card,zeitplan-groups-card,zeitplan-season-card,zeitplan-entities-card,zeitplan-calendar-card,zeitplan-schedules-card,zeitplan-history-card)';
 
 // Track live card instances directly; Lovelace cards can live inside nested shadow roots.
 const CARD_INSTANCES = new Set();
@@ -1149,11 +1149,10 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
     const dialog=this.querySelector('#entityPicker');
     const current=row.dataset.entity||'';
     const categories=[['*',this.t('picker.category.all'),[]],['light',this.t('picker.category.light'),['light']],['switch',this.t('picker.category.switch'),['switch','input_boolean']],['cover',this.t('picker.category.cover'),['cover']],['climate',this.t('picker.category.climate'),['climate']],['fan',this.t('picker.category.fan'),['fan']],['sensor',this.t('picker.category.sensor'),['sensor','binary_sensor']],['media_player',this.t('picker.category.media_player'),['media_player']],['other',this.t('picker.category.other'),[]]];
-     dialog.innerHTML='<div class="editor-title"><div><h3>'+this.t('picker.title')+'</h3><p class="muted-note">'+this.t('picker.description')+'</p></div><button id="entity-pick-close" type="button">✕</button></div><div class="grid"><div><label>'+this.t('access.floor')+'</label><select id="picker-floor"><option value="">'+this.t('picker.all_floors')+'</option><option value="__none__">'+this.t('picker.no_floor')+'</option>'+((this.data?.floors)||[]).map(floor=>'<option value="'+esc(floor.floor_id)+'">'+esc(floor.name)+'</option>').join('')+'</select></div><div><label>'+this.t('access.area')+'</label><select id="picker-area"><option value="">'+this.t('picker.all_areas')+'</option><option value="__none__">'+this.t('picker.no_area')+'</option>'+((this.data?.areas)||[]).map(area=>'<option value="'+esc(area.area_id)+'">'+esc(area.name)+'</option>').join('')+'</select></div><div><label>'+this.t('picker.entity_type')+'</label><select id="picker-category">'+categories.map(item=>'<option value="'+item[0]+'">'+item[1]+'</option>').join('')+'</select></div><div><label>'+this.t('picker.status')+'</label><select id="picker-status"><option value="">'+this.t('picker.all_statuses')+'</option><option value="available">'+this.t('picker.available')+'</option><option value="unavailable">'+this.t('picker.unavailable')+'</option></select></div><div><label>'+this.t('picker.group')+'</label><select id="picker-group"><option value="">'+this.t('picker.all_groups')+'</option><option value="__none__">'+this.t('filter.no_group')+'</option>'+((this.data?.groups)||[]).map(group=>'<option value="'+esc(group.id)+'">'+esc(group.name)+'</option>').join('')+'</select></div><div><label>'+this.t('filter.label')+'</label><select id="picker-label"><option value="">'+this.t('filter.all_labels')+'</option><option value="__none__">'+this.t('filter.no_label')+'</option>'+((this.data?.labels)||[]).map(item=>'<option value="'+esc(item.label_id)+'">'+esc(item.name)+'</option>').join('')+'</select></div></div><label>'+this.t('picker.target')+'</label><ha-entity-picker id="picker-native-entity" placeholder="'+this.t('editor.search_entity')+'" show-entity-id></ha-entity-picker><div class="actions editor-actions"><button id="picker-confirm" type="button">'+this.t('editor.select')+'</button></div>';
+     dialog.innerHTML='<div class="editor-title"><div><h3>'+this.t('picker.title')+'</h3><p class="muted-note">'+this.t('picker.description')+'</p></div><button id="entity-pick-close" type="button">✕</button></div><div class="grid"><div><label>'+this.t('access.floor')+'</label><select id="picker-floor"><option value="">'+this.t('picker.all_floors')+'</option><option value="__none__">'+this.t('picker.no_floor')+'</option>'+((this.data?.floors)||[]).map(floor=>'<option value="'+esc(floor.floor_id)+'">'+esc(floor.name)+'</option>').join('')+'</select></div><div><label>'+this.t('access.area')+'</label><select id="picker-area"><option value="">'+this.t('picker.all_areas')+'</option><option value="__none__">'+this.t('picker.no_area')+'</option>'+((this.data?.areas)||[]).map(area=>'<option value="'+esc(area.area_id)+'">'+esc(area.name)+'</option>').join('')+'</select></div><div><label>'+this.t('picker.entity_type')+'</label><select id="picker-category">'+categories.map(item=>'<option value="'+item[0]+'">'+item[1]+'</option>').join('')+'</select></div><div><label>'+this.t('picker.group')+'</label><select id="picker-group"><option value="">'+this.t('picker.all_groups')+'</option><option value="__none__">'+this.t('filter.no_group')+'</option>'+((this.data?.groups)||[]).map(group=>'<option value="'+esc(group.id)+'">'+esc(group.name)+'</option>').join('')+'</select></div><div><label>'+this.t('filter.label')+'</label><select id="picker-label"><option value="">'+this.t('filter.all_labels')+'</option><option value="__none__">'+this.t('filter.no_label')+'</option>'+((this.data?.labels)||[]).map(item=>'<option value="'+esc(item.label_id)+'">'+esc(item.name)+'</option>').join('')+'</select></div></div><label>'+this.t('picker.target')+'</label><ha-entity-picker id="picker-native-entity" placeholder="'+this.t('editor.search_entity')+'" show-entity-id></ha-entity-picker><div class="actions editor-actions"><button id="picker-confirm" type="button">'+this.t('editor.select')+'</button></div>';
     const floor=dialog.querySelector('#picker-floor');
     const area=dialog.querySelector('#picker-area');
     const category=dialog.querySelector('#picker-category');
-    const status=dialog.querySelector('#picker-status');
     const group=dialog.querySelector('#picker-group');
     const label=dialog.querySelector('#picker-label');
     const picker=dialog.querySelector('#picker-native-entity');
@@ -1165,7 +1164,6 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
       const floorId=floor.value||'';
       const groupId=group.value||'';
       const labelId=label.value||'';
-      const statusValue=status.value||'';
       const entityLabels=this.data?.entity_labels||{};
       const labelMatches=id=>!labelId||(labelId==='__none__'?(entityLabels[id]||[]).length===0:(entityLabels[id]||[]).includes(labelId));
       const predefined=this.data?.predefined_entities||[];
@@ -1180,9 +1178,6 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
       picker.entityFilter=(state)=>{
         if(!state?.entity_id)return false;
         const id=state.entity_id;
-        const unavailable=['unknown','unavailable','none',''];
-        if(statusValue==='available'&&unavailable.includes(String(state.state||'')))return false;
-        if(statusValue==='unavailable'&&!unavailable.includes(String(state.state||'')))return false;
         if(['person','device_tracker','zone','sun','persistent_notification'].includes(id.split('.')[0]))return false;
         if(!allowed.includes(id)||!selectable.includes(id))return false;
         if(areaId==='__none__'&&(this.data?.entity_areas||{})[id])return false;
@@ -1198,7 +1193,6 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
     floor.addEventListener('change',applyFilters);
     area.addEventListener('change',applyFilters);
     category.addEventListener('change',applyFilters);
-    status.addEventListener('change',applyFilters);
     group.addEventListener('change',applyFilters);
     label.addEventListener('change',applyFilters);
     dialog.querySelector('#entity-pick-close').onclick=()=>dialog.close();
@@ -1676,124 +1670,6 @@ class ZeitplanCardEditor extends HTMLElement {
 }
 if(!customElements.get('zeitplan-card-editor'))customElements.define('zeitplan-card-editor',ZeitplanCardEditor);
 
-class ZeitplanAutomationsCard extends ZeitplanCard {
-  static getConfigElement() { return document.createElement('zeitplan-card-editor'); }
-  static getStubConfig() { return {title:'Automationen'}; }
-  async refresh() {
-    try {
-      const result=await Promise.all([this.ws({type:'zeitplan/list'}),this.ws({type:'zeitplan/automation/list'})]);
-      this.data=result[0];this.automations=result[1]||[];
-      if(this.querySelector('dialog[open]')){this._pendingRender=true;return;}
-      this._pendingRender=false;this.renderAutomations();
-    } catch(error) {
-      this.innerHTML='<ha-card><div class="zp-error">'+esc(this.t('automation.admin_required'))+'</div></ha-card>';
-    }
-  }
-  renderAutomations() {
-    const schedules=this.data?.schedules||[], automations=this.automations||[];
-    const scheduleRows=schedules.map(item=>'<article class="zp-automation-row"><div><b>'+esc(item.name)+'</b><small>'+esc(this.t('automation.time_schedule'))+' · '+esc(item.time||item.time_type||'')+'</small></div><button data-edit-schedule="'+esc(item.id)+'">'+esc(this.t('automation.edit'))+'</button></article>').join('');
-    const eventRows=automations.map(item=>{
-      const trigger=(item.triggers||[])[0]||{},c=trigger.config||{};
-      const labels={state:this.t('automation.trigger_state'),numeric_state:this.t('automation.trigger_sensor'),presence:this.t('automation.trigger_presence')};
-      const detail=trigger.type==='state'?(c.entity_id+' · '+(c.from||'*')+' → '+(c.to||'*')):trigger.type==='numeric_state'?(c.entity_id+' · '+(c.above!==undefined?'>'+c.above:'<'+c.below)):trigger.type==='presence'?(c.entity_id+' · '+c.event):trigger.type;
-      return '<article class="zp-automation-row"><div><b>'+esc(item.name)+'</b><small>'+esc(labels[trigger.type]||trigger.type)+' · '+esc(detail)+' · '+esc(item.enabled?this.t('status.active'):this.t('status.disabled'))+'</small></div><div class="zp-automation-actions"><button data-edit-automation="'+esc(item.id)+'">'+esc(this.t('automation.edit'))+'</button><button class="danger" data-delete-automation="'+esc(item.id)+'">'+esc(this.t('automation.delete'))+'</button></div></article>';
-    }).join('');
-    this.innerHTML='<ha-card><header class="zp-automation-head"><div><h2>'+esc(this.config?.title||this.t('automation.title'))+'</h2><p>'+esc(this.t('automation.description'))+'</p></div><button id="automation-reload">'+esc(this.t('automation.reload'))+'</button></header><section class="zp-automation-section"><div class="zp-automation-section-head"><h3>'+esc(this.t('automation.time_section'))+'</h3><button class="primary" id="automation-add-time">＋ '+esc(this.t('automation.add_time'))+'</button></div>'+(scheduleRows||'<p class="muted">'+esc(this.t('automation.empty_time'))+'</p>')+'</section><section class="zp-automation-section"><div class="zp-automation-section-head"><h3>'+esc(this.t('automation.event_section'))+'</h3><button class="primary" id="automation-add-event">＋ '+esc(this.t('automation.add_event'))+'</button></div>'+(eventRows||'<p class="muted">'+esc(this.t('automation.empty_event'))+'</p>')+'</section><dialog id="dialog" class="dialog"></dialog><dialog id="event-dialog" class="dialog zp-event-dialog"></dialog></ha-card>';
-    const style=document.createElement('style');
-    style.textContent=(CARD_DESIGN_SYSTEM+':host .zp-automation-head,:host .zp-automation-section-head,:host .zp-automation-row,:host .zp-automation-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}:host .zp-automation-head{padding:18px var(--zp-space);border-bottom:1px solid var(--zp-border-color)}:host .zp-automation-head h2{margin:0;font-size:19px}:host .zp-automation-head p{margin:5px 0 0;color:var(--zp-text-secondary);font-size:13px}:host .zp-automation-section{padding:14px var(--zp-space);border-bottom:1px solid var(--zp-border-color)}:host .zp-automation-section-head{margin-bottom:10px}:host .zp-automation-section-head h3{margin:0;font-size:15px}:host .zp-automation-row{padding:11px 0;border-top:1px solid var(--zp-border-color)}:host .zp-automation-row>div:first-child{display:grid;gap:4px;min-width:0}:host .zp-automation-row small{color:var(--zp-text-secondary);font-size:12px;overflow-wrap:anywhere}:host .zp-automation-actions{justify-content:flex-end;flex-wrap:wrap}:host .zp-event-dialog{width:min(640px,calc(100vw - 24px))}:host .zp-event-dialog label{display:block;margin:12px 0 5px;font-size:12px;font-weight:600;color:var(--zp-text-secondary)}:host .zp-event-dialog input,:host .zp-event-dialog select,:host .zp-event-dialog textarea{box-sizing:border-box;width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--zp-border-color);border-radius:9px;background:var(--zp-card-background);color:var(--zp-text-primary)}:host .zp-event-dialog .zp-event-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}:host .zp-event-dialog .zp-event-footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}:host .zp-event-dialog .target-edit{display:grid;gap:7px;padding:12px;margin:9px 0;border:1px solid var(--zp-border-color);border-radius:10px}:host .zp-event-dialog .target-edit-head,:host .zp-event-dialog .zp-action-order{display:flex;align-items:center;justify-content:space-between;gap:6px}:host .zp-event-dialog .zp-action-order button{min-width:32px;padding:4px}@media(max-width:520px){:host .zp-automation-row{align-items:flex-start;flex-direction:column}:host .zp-event-dialog .zp-event-grid{grid-template-columns:1fr}}').replaceAll(':host([',CARD_HOST_SELECTOR+'[').replaceAll(':host',CARD_HOST_SELECTOR);
-    this.append(style);
-    this.querySelector('#automation-reload').onclick=()=>this.refresh();
-    this.querySelector('#automation-add-time').onclick=()=>this.openEditor();
-    this.querySelector('#automation-add-event').onclick=()=>this.openEventEditor();
-    this.querySelectorAll('[data-edit-schedule]').forEach(b=>b.onclick=()=>this.openEditor(schedules.find(x=>x.id===b.dataset.editSchedule)));
-    this.querySelectorAll('[data-edit-automation]').forEach(b=>b.onclick=()=>this.openEventEditor(automations.find(x=>x.id===b.dataset.editAutomation)));
-    this.querySelectorAll('[data-delete-automation]').forEach(b=>b.onclick=async()=>{const item=automations.find(x=>x.id===b.dataset.deleteAutomation);if(!item||!confirm(this.t('automation.confirm_delete',{name:item.name})))return;try{await this.ws({type:'zeitplan/automation/delete',automation_id:item.id});await this.refreshAll();}catch(e){alert(this.t('automation.save_error',{error:e.message}));}});
-    this.querySelector('#dialog').addEventListener('close',()=>{if(this._pendingRender){this._pendingRender=false;this.refresh();}});
-  }
-  openEventEditor(item=null) {
-    const dialog=this.querySelector('#event-dialog'),current=item?JSON.parse(JSON.stringify(item)):null;
-    const trigger=current?.triggers?.[0]||{id:uid(),type:'state',config:{}},c=trigger.config||{};
-    const rawActions=current?.actions?.length?current.actions:[{id:uid(),type:'service',config:{target:{entity_id:'',service:'homeassistant.turn_on',service_data:{}}}}];
-    const actionTarget=action=>{
-      const config=action.config||{};
-      if(config.target)return config.target;
-      if(config.entity_id)return {entity_id:config.entity_id,service:(config.domain||'homeassistant')+'.'+(config.service||'turn_on'),service_data:config.service_data||{}};
-      return {entity_id:'',service:'homeassistant.turn_on',service_data:{}};
-    };
-    const options=(this.data?.all_entities||[]).map(id=>'<option value="'+esc(id)+'">'+esc(this._hass.states[id]?.attributes?.friendly_name||id)+' ('+esc(id)+')</option>').join('');
-    const entityOptions='<option value="">'+esc(this.t('automation.choose_entity'))+'</option>'+options;
-    const eventOptions=[['arrival','automation.arrival'],['departure','automation.departure'],['enter_zone','automation.enter_zone'],['leave_zone','automation.leave_zone']].map(x=>'<option value="'+x[0]+'" '+(c.event===x[0]?'selected':'')+'>'+esc(this.t(x[1]))+'</option>').join('');
-    const actionRows=rawActions.map(action=>this.targetEditor(actionTarget(action)).replace('class="target-edit"','class="target-edit" data-action-id="'+esc(action.id||uid())+'" data-continue-on-error="'+(action.config?.continue_on_error?'true':'false')+'"')).join('');
-    dialog.innerHTML='<div class="editor-title"><div><h3>'+esc(current?this.t('automation.edit_title'):this.t('automation.new_title'))+'</h3><p class="muted-note">'+esc(this.t('automation.event_help'))+'</p></div><button id="event-close">✕</button></div><label>'+esc(this.t('automation.name'))+'</label><input id="event-name" maxlength="100" value="'+esc(current?.name||'')+'"><label>'+esc(this.t('automation.trigger_type'))+'</label><select id="event-trigger-type"><option value="state">'+esc(this.t('automation.trigger_state'))+'</option><option value="numeric_state">'+esc(this.t('automation.trigger_sensor'))+'</option><option value="presence">'+esc(this.t('automation.trigger_presence'))+'</option></select><label>'+esc(this.t('automation.trigger_entity'))+'</label><select id="event-trigger-entity">'+entityOptions+'</select><div id="event-state-fields"><div class="zp-event-grid"><div><label>'+esc(this.t('automation.from_state'))+'</label><input id="event-from" value="'+esc(c.from||'')+'"></div><div><label>'+esc(this.t('automation.to_state'))+'</label><input id="event-to" value="'+esc(c.to||'')+'"></div></div></div><div id="event-numeric-fields"><div class="zp-event-grid"><div><label>'+esc(this.t('automation.threshold_direction'))+'</label><select id="event-direction"><option value="above">'+esc(this.t('automation.above'))+'</option><option value="below">'+esc(this.t('automation.below'))+'</option></select></div><div><label>'+esc(this.t('automation.threshold'))+'</label><input id="event-threshold" type="number" step="any" value="'+esc(c.above??c.below??'')+'"></div></div><label>'+esc(this.t('automation.hysteresis'))+'</label><input id="event-hysteresis" type="number" min="0" step="any" value="'+esc(c.hysteresis??0)+'"></div><div id="event-presence-fields"><label>'+esc(this.t('automation.presence_event'))+'</label><select id="event-presence">'+eventOptions+'</select><label>'+esc(this.t('automation.zone_entity'))+'</label><input id="event-zone" placeholder="zone.home" value="'+esc(c.zone_entity_id||'')+'"></div><section class="editor-section"><h4>'+esc(this.t('editor.step_actions'))+'</h4><div id="targets">'+actionRows+'</div><button id="event-add-action" type="button" class="primary">＋ '+esc(this.t('editor.add_action'))+'</button><label><input id="event-enabled" type="checkbox" '+(current?.enabled!==false?'checked':'')+'> '+esc(this.t('automation.enabled'))+'</label></section><div class="zp-event-footer"><button id="event-cancel">'+esc(this.t('common.cancel'))+'</button><button class="primary" id="event-save">'+esc(this.t('automation.save'))+'</button></div><dialog id="entityPicker" class="dialog entity-picker-dialog"></dialog>';
-    const type=dialog.querySelector('#event-trigger-type');type.value=trigger.type;
-    dialog.querySelector('#event-trigger-entity').value=c.entity_id||'';
-    dialog.querySelector('#event-direction').value=c.above!==undefined?'above':'below';
-    const show=()=>{const v=type.value;dialog.querySelector('#event-state-fields').hidden=v!=='state';dialog.querySelector('#event-numeric-fields').hidden=v!=='numeric_state';dialog.querySelector('#event-presence-fields').hidden=v!=='presence';dialog.querySelector('#event-zone').hidden=!['enter_zone','leave_zone'].includes(dialog.querySelector('#event-presence').value);};
-    type.onchange=show;dialog.querySelector('#event-presence').onchange=show;show();
-    const bindActionOrder=()=>dialog.querySelectorAll('#targets > .target-edit').forEach((row,index)=>{
-      row.querySelector('.target-number').textContent=this.t('editor.action_number',{number:index+1});
-      row.querySelector('[data-action-up]').disabled=index===0;
-      row.querySelector('[data-action-down]').disabled=index===dialog.querySelectorAll('#targets > .target-edit').length-1;
-    });
-    const bindActionRows=()=>{
-      this.bindTargets();
-      dialog.querySelectorAll('#targets > .target-edit').forEach(row=>{
-        row.querySelector('.remove').onclick=()=>{row.remove();this.renumberTargets();bindActionOrder();};
-        if(!row.querySelector('[data-action-up]'))row.querySelector('.target-edit-head')?.insertAdjacentHTML('beforeend','<span class="zp-action-order"><button type="button" data-action-up aria-label="↑">↑</button><button type="button" data-action-down aria-label="↓">↓</button></span>');
-        row.querySelector('[data-action-up]').onclick=()=>{const previous=row.previousElementSibling;if(previous)row.parentElement.insertBefore(row,previous);bindActionOrder();};
-        row.querySelector('[data-action-down]').onclick=()=>{const next=row.nextElementSibling;if(next)row.parentElement.insertBefore(next,row);bindActionOrder();};
-      });
-      bindActionOrder();
-    };
-    bindActionRows();
-    dialog.querySelector('#event-add-action').onclick=()=>{
-      dialog.querySelector('#targets').insertAdjacentHTML('beforeend',this.targetEditor({entity_id:'',service:'homeassistant.turn_on',service_data:{}}));
-      const added=dialog.querySelector('#targets > .target-edit:last-child');added.dataset.actionId=uid();added.dataset.continueOnError='false';
-      bindActionRows();
-    };
-    dialog.querySelector('#event-close').onclick=()=>dialog.close();dialog.querySelector('#event-cancel').onclick=()=>dialog.close();
-    dialog.querySelector('#event-save').onclick=async()=>{
-      try{
-        const name=dialog.querySelector('#event-name').value.trim(),kind=type.value,entity=dialog.querySelector('#event-trigger-entity').value;
-        if(!name)throw new Error(this.t('automation.name_required'));if(!entity)throw new Error(this.t('automation.choose_entity'));
-        const cfg={entity_id:entity};
-        if(kind==='state'){const from=dialog.querySelector('#event-from').value,to=dialog.querySelector('#event-to').value;if(!from&&!to)throw new Error(this.t('automation.state_required'));if(from)cfg.from=from;if(to)cfg.to=to;}
-        if(kind==='numeric_state'){const raw=dialog.querySelector('#event-threshold').value,n=Number(raw);if(!raw||!Number.isFinite(n))throw new Error(this.t('automation.threshold_required'));cfg[dialog.querySelector('#event-direction').value]=n;cfg.hysteresis=Number(dialog.querySelector('#event-hysteresis').value||0);}
-        if(kind==='presence'){cfg.event=dialog.querySelector('#event-presence').value;if(['enter_zone','leave_zone'].includes(cfg.event)){cfg.zone_entity_id=dialog.querySelector('#event-zone').value.trim();if(!cfg.zone_entity_id)throw new Error(this.t('automation.zone_required'));}}
-        const actions=[...dialog.querySelectorAll('#targets > .target-edit')].map(row=>{
-          const label_id=row.dataset.labelId||'',entity_id=row.dataset.entity||'';
-          if(label_id){
-            const label_actions={};
-            row.querySelectorAll('.label-domain-action').forEach(panel=>{
-              const domain=panel.dataset.domain,mode=panel.querySelector('.label-domain-service').value;
-              if(mode==='__none__'){label_actions[domain]={action:'none'};return;}
-              const service=mode==='__custom__'?panel.querySelector('.label-custom-service').value.trim():mode;
-              if(!service)throw new Error(this.t('validation.custom_service_required',{domain}));
-              const preset=this.targetActions(panel.dataset.entity,false).find(item=>item.service===service);
-              let service_data={},value_label=preset?.label||service;
-              if(mode==='__custom__'){try{service_data=JSON.parse(panel.querySelector('.label-custom-json').value||'{}');}catch(e){throw new Error(this.t('validation.service_data_json',{domain}));}if(!service_data||Array.isArray(service_data)||typeof service_data!=='object')throw new Error(this.t('validation.service_data_object',{domain}));}
-              else if(preset?.field){const control=panel.querySelector('.label-value');let value=control?.value;if(preset.field.type==='number')value=Number(value);if(value!==undefined){service_data[preset.field.key]=value;value_label=preset.field.label+': '+value;}}
-              label_actions[domain]={service,service_data,value_label};
-            });
-            return {id:row.dataset.actionId||uid(),type:'service',config:{target:{label_id,service:'homeassistant.turn_on',service_data:{},label_actions},continue_on_error:row.dataset.continueOnError==='true'}};
-          }
-          if(!entity_id)throw new Error(this.t('automation.choose_action_entity'));
-          const service=row.querySelector('.service').value,action=this.targetActions(entity_id).find(item=>item.service===service);
-          if(!action)throw new Error(this.t('automation.choose_action_entity'));
-          const service_data={},field=action.field;let value_label=action.label;
-          if(field){let value=row.querySelector('.value')?.value;if(field.type==='number')value=Number(value);if(value!==undefined){service_data[field.key]=value;value_label=field.label+': '+value;}}
-          return {id:row.dataset.actionId||uid(),type:'service',config:{target:{entity_id,service,service_data,value_label},continue_on_error:row.dataset.continueOnError==='true'}};
-        });
-        if(!actions.length)throw new Error(this.t('validation.target_required'));
-        const payload={schema_version:1,id:current?.id||uid(),name,type:'event',enabled:dialog.querySelector('#event-enabled').checked,triggers:[{id:trigger.id||uid(),type:kind,config:cfg}],conditions:current?.conditions??null,actions,source:current?.source||{}};
-        await this.ws({type:'zeitplan/automation/save',automation:payload});dialog.close();await this.refreshAll();
-      }catch(error){alert(this.t('automation.save_error',{error:error.message}));}
-    };
-    if(!dialog.open)dialog.showModal();
-  }
-  async refreshAll(){await refreshAllZeitplanCards();await this.refresh();}
-}
-if(!customElements.get('zeitplan-automations-card'))customElements.define('zeitplan-automations-card',ZeitplanAutomationsCard);
 window.customCards=window.customCards||[];
 window.customCards.push({type:'zeitplan-calendar-card',name:'Zeitplan – Kalender',description:'Hauptkarte: zentrale Kalenderansicht zum Anzeigen, Erstellen und Verwalten deiner Zeitpläne.'});
 window.customCards.push({type:'zeitplan-entities-card',name:'Zeitplan – Übersicht – Verwendete Zielentitäten',description:'Übersicht: zeigt verwendete Zielentitäten und die zugehörigen Serien mit Wiederholungen und Bedingungen.'});
@@ -1803,8 +1679,3 @@ window.customCards.push({type:'zeitplan-season-card',name:'Zeitplan – Verwaltu
 
 window.customCards.push({type:'zeitplan-roles-card',name:'Zeitplan – Verwaltung – Rollen und Benutzer',description:'Verwaltung: ordnet Benutzerrollen zu und verwaltet die dazugehörigen Berechtigungen.'});
 window.customCards.push({type:'zeitplan-groups-card',name:'Zeitplan – Verwaltung – Gruppen',description:'Verwaltung: erstellt Gruppen und ordnet Home-Assistant-Entitäten zu.'});
-
-
-if(!customElements.get('zeitplan-automations-card'))customElements.define('zeitplan-automations-card',ZeitplanAutomationsCard);
-window.customCards=window.customCards||[];
-window.customCards.push({type:'zeitplan-automations-card',name:'ZeitPlan – Automationen',description:'Gemeinsame Verwaltung zeitgesteuerter und ereignisbasierter Automationen mit Editor.'});
