@@ -466,20 +466,29 @@ class FrontendContractTests(unittest.TestCase):
             self.assertIn(token, picker)
 
         automation = self.source.split("openEventEditor(item=null)", 1)[1]
-        self.assertIn('id="event-trigger-filters"', automation)
-        self.assertIn('id="event-entity-search"', automation)
-        self.assertIn("this.t('picker.search')", automation)
+        trigger_picker = self.source.split("openTriggerEntityPicker(parent", 1)[1].split(
+            "openEventEditor(item=null)", 1
+        )[0]
+        self.assertIn('id="event-pick-entities"', automation)
         self.assertIn('id="event-advanced-selection"', automation)
-        self.assertIn("entitySelect.size=modeSelect.value==='advanced'?7:5", automation)
-        self.assertIn("dialog.querySelector('#event-entity-search').oninput=filterEntities", automation)
-        self.assertIn("item.name+' '+item.id", automation)
+        self.assertIn("openTriggerEntityPicker(dialog", automation)
+        self.assertIn('<details class="advanced-conditions entity-picker-filters">', trigger_picker)
+        self.assertIn('id="trigger-picker-search"', trigger_picker)
+        self.assertIn("this.t('picker.search')", trigger_picker)
+        for token in ("trigger-picker-status", "trigger-picker-domain", "trigger-picker-area",
+                      "trigger-picker-floor", "trigger-picker-group", "trigger-picker-label"):
+            self.assertIn(token, trigger_picker)
+        self.assertIn("item.name+' '+item.id", trigger_picker)
+        self.assertIn("selectedValues.has(item.id)", trigger_picker)
+        self.assertIn("selectionMode==='advanced'?'checkbox':'radio'", trigger_picker)
 
     def test_event_automation_editor_exposes_shared_filters_and_simple_advanced_presence(self):
         for token in (
-            "event-filter-status", "event-filter-type-entity", "event-filter-area",
-            "event-filter-floor", "event-filter-group", "event-filter-label",
+            "trigger-picker-status", "trigger-picker-domain", "trigger-picker-area",
+            "trigger-picker-floor", "trigger-picker-group", "trigger-picker-label",
             "event-selection-mode", "selection_simple", "selection_advanced",
             "entity_ids:entities", "cfg.zone_entity_ids=zones",
+            "filters:{...triggerFilterValues}",
         ):
             self.assertIn(token, self.source)
         self.assertIn("this.data?.entity_groups?.[id]", self.source)
@@ -490,10 +499,8 @@ class FrontendContractTests(unittest.TestCase):
         for locale in ("de", "en"):
             translations = json.loads((JS.parents[1] / "www" / "translations" / f"{locale}.json").read_text(encoding="utf-8"))
             for key in (
-                "automation.trigger_filters", "automation.filter_status", "automation.filter_type",
-                "automation.filter_area", "automation.filter_floor", "automation.filter_group",
-                "automation.filter_label", "automation.selection_simple",
-                "automation.selection_advanced", "automation.trigger_entities",
+                "automation.selection_simple", "automation.selection_advanced",
+                "automation.trigger_entities",
             ):
                 self.assertTrue(translations.get(key), (locale, key))
 
