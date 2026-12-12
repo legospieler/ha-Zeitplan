@@ -13,17 +13,27 @@
   "options": {
     "step": {
       "init": {
-        "title": "HA-Zeitplan-Einstellungen",
-        "description": "Lege fest, welche optionalen Entitäten die Integration bereitstellt und wann Termine im Kalender angezeigt werden.",
+        "title": "ha-Zeitplan settings",
+        "description": "Configure the optional calendar entity and choose which events remain visible when their conditions are not met.",
         "data": {
-          "calendar_enabled": "Kalenderentität aktivieren",
-          "calendar_show_vacation_when_false": "Termin trotz nicht erfülltem Urlaubsmodus anzeigen",
-          "calendar_show_home_when_false": "Termin trotz nicht erfüllter Anwesenheitsbedingung anzeigen",
-          "calendar_show_away_when_false": "Termin trotz nicht erfüllter Abwesenheitsbedingung anzeigen",
-          "calendar_show_zone_when_false": "Termin trotz nicht erfüllter Zonenbedingung anzeigen",
-          "calendar_show_binary_when_false": "Termin trotz nicht erfülltem binären Zustand anzeigen",
-          "calendar_show_state_when_false": "Termin trotz nicht erfülltem Entitätszustand anzeigen",
-          "calendar_show_calendar_when_false": "Termin trotz nicht erfüllter Kalenderbedingung anzeigen"
+          "calendar_enabled": "Enable calendar entity",
+          "calendar_show_vacation_when_false": "Show events when the vacation-mode condition is not met",
+          "calendar_show_home_when_false": "Show events when the at-home condition is not met",
+          "calendar_show_away_when_false": "Show events when the away condition is not met",
+          "calendar_show_zone_when_false": "Show events when the zone condition is not met",
+          "calendar_show_binary_when_false": "Show events when the binary-state condition is not met",
+          "calendar_show_state_when_false": "Show events when the entity-state condition is not met",
+          "calendar_show_calendar_when_false": "Show events when the calendar condition is not met"
+        },
+        "data_description": {
+          "calendar_enabled": "Creates the read-only ha-Zeitplan calendar entity in Home Assistant.",
+          "calendar_show_vacation_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden.",
+          "calendar_show_home_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden.",
+          "calendar_show_away_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden.",
+          "calendar_show_zone_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden.",
+          "calendar_show_binary_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden.",
+          "calendar_show_state_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden.",
+          "calendar_show_calendar_when_false": "Enabled: events remain visible and are marked as deactivated. Disabled: events are hidden."
         }
       }
     }

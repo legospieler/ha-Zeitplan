@@ -40,8 +40,9 @@ def _platforms_for_entry(entry: ConfigEntry) -> list:
     return platforms
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.6.1-beta.3.js"
+CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.6.2-beta.1.js"
 LEGACY_CARD_RESOURCE_URLS = (
+    "/zeitplan/zeitplan-card-0.6.1-beta.3.js",
     "/zeitplan/zeitplan-card-0.6.1-beta.2.js",
     "/zeitplan/zeitplan-card-0.6.1-beta.1.js",
     "/zeitplan/zeitplan-card-0.6.0.js",
@@ -334,12 +335,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     domain_data = hass.data[DOMAIN]
 
+    www_path = Path(__file__).parent / "www"
     card_url = CARD_RESOURCE_URL
     if not domain_data.get("frontend_registered"):
-        www_path = Path(__file__).parent / "www"
         card_path = www_path / "zeitplan-card.js"
         await hass.http.async_register_static_paths([
             StaticPathConfig(card_url, str(card_path), cache_headers=False),
+        ])
+        domain_data["frontend_registered"] = True
+
+    # Translation paths have their own registration flag. Older releases already
+    # set frontend_registered before these paths existed, so sharing that flag
+    # would skip translation registration after an in-place integration update.
+    if not domain_data.get("translations_registered"):
+        await hass.http.async_register_static_paths([
             StaticPathConfig(
                 "/zeitplan/translations/de.json",
                 str(www_path / "translations" / "de.json"),
@@ -351,7 +360,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 cache_headers=False,
             ),
         ])
-        domain_data["frontend_registered"] = True
+        domain_data["translations_registered"] = True
+
     _register_frontend_module(hass, domain_data)
 
     store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
