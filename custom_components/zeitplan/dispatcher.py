@@ -1,9 +1,4 @@
-"""Shared execution dispatcher for ZeitPlan automations.
-
-The dispatcher owns the common execution gate. Trigger providers only submit
-an automation/trigger identifier; condition and action behavior is supplied by
-handlers so the dispatcher itself never calls Home Assistant services.
-"""
+"""Shared execution dispatcher for ZeitPlan automations."""
 from __future__ import annotations
 
 import asyncio
@@ -14,8 +9,6 @@ from typing import Any, Awaitable, Callable
 
 @dataclass(frozen=True, slots=True)
 class DispatchResult:
-    """Outcome of one dispatcher request."""
-
     automation_id: str
     trigger_id: str
     status: str
@@ -23,16 +16,14 @@ class DispatchResult:
 
 
 class AutomationDispatcher:
-    """Serialize automation runs and apply common pre-execution checks."""
+    """Serialize automation runs and apply cooldown/cooperative-abort controls."""
 
     def __init__(
-        self,
-        *,
-        resolve_automation: Callable[[str], Any | None],
+        self, *, resolve_automation: Callable[[str], Any | None],
         evaluate_conditions: Callable[[Any, datetime], Awaitable[tuple[bool, str]]],
         execute_actions: Callable[[Any, str, datetime, dict[str, Any]], Awaitable[bool | None]],
         log: Callable[[str, str, str, datetime], Awaitable[None]],
-        max_concurrent: int = 1,
+        max_concurrent: int = 1, monotonic: Callable[[], float] | None = None,
     ) -> None:
         if type(max_concurrent) is not int or max_concurrent < 1:
             raise ValueError("max_concurrent must be a positive integer")
@@ -42,25 +33,40 @@ class AutomationDispatcher:
         self._log = log
         self._semaphore = asyncio.Semaphore(max_concurrent)
         self._active: set[str] = set()
+        self._abort_events: dict[str, asyncio.Event] = {}
+        self._cooldowns: dict[str, float] = {}
+        self._monotonic = monotonic
         self._stopped = False
+
+    def _now(self) -> float:
+        return self._monotonic() if self._monotonic is not None else asyncio.get_running_loop().time()
 
     @property
     def active_automation_ids(self) -> frozenset[str]:
-        """Return a read-only snapshot of automation IDs currently queued/running."""
         return frozenset(self._active)
 
     @property
     def stopped(self) -> bool:
         return self._stopped
 
-    async def async_dispatch(
-        self,
-        automation_id: str,
-        trigger_id: str,
-        triggered_at: datetime,
-        payload: dict[str, Any] | None = None,
-    ) -> DispatchResult:
-        """Dispatch one trigger while preventing overlapping runs of the same automation."""
+    def reset_cooldown(self, automation_id: str | None = None) -> None:
+        """Reset one automation cooldown, or all cooldowns."""
+        if automation_id is None:
+            self._cooldowns.clear()
+        else:
+            self._cooldowns.pop(automation_id, None)
+
+    def abort(self, automation_id: str) -> bool:
+        """Request cooperative abort; returns false if no run is active."""
+        event = self._abort_events.get(automation_id)
+        if event is None:
+            return False
+        event.set()
+        return True
+
+    async def async_dispatch(self, automation_id: str, trigger_id: str,
+                             triggered_at: datetime,
+                             payload: dict[str, Any] | None = None) -> DispatchResult:
         if self._stopped:
             return DispatchResult(automation_id, trigger_id, "stopped", "Dispatcher stopped")
         if not isinstance(automation_id, str) or not automation_id:
@@ -69,80 +75,73 @@ class AutomationDispatcher:
             raise ValueError("trigger_id is required")
         if not isinstance(triggered_at, datetime):
             raise TypeError("triggered_at must be a datetime")
-
         if automation_id in self._active:
-            await self._log(
-                automation_id,
-                "skipped",
-                "Duplicate trigger ignored while this automation is queued or running",
-                triggered_at,
-            )
-            return DispatchResult(
-                automation_id, trigger_id, "skipped", "Automation is already active"
-            )
+            await self._log(automation_id, "skipped", "Duplicate trigger ignored while active", triggered_at)
+            return DispatchResult(automation_id, trigger_id, "skipped", "Automation is already active")
 
+        abort_event = asyncio.Event()
+        self._abort_events[automation_id] = abort_event
         self._active.add(automation_id)
         try:
             async with self._semaphore:
                 if self._stopped:
-                    return DispatchResult(
-                        automation_id, trigger_id, "stopped", "Dispatcher stopped"
-                    )
-
+                    return DispatchResult(automation_id, trigger_id, "stopped", "Dispatcher stopped")
+                if abort_event.is_set():
+                    await self._log(automation_id, "aborted", "Execution aborted before start", triggered_at)
+                    return DispatchResult(automation_id, trigger_id, "aborted", "Execution aborted")
                 automation = self._resolve_automation(automation_id)
                 if automation is None:
                     message = "Automation no longer exists"
                     await self._log(automation_id, "skipped", message, triggered_at)
                     return DispatchResult(automation_id, trigger_id, "skipped", message)
-
                 if not automation.enabled:
                     message = "Automation is disabled"
                     await self._log(automation_id, "skipped", message, triggered_at)
                     return DispatchResult(automation_id, trigger_id, "skipped", message)
-
-                trigger = next(
-                    (item for item in automation.triggers if item.id == trigger_id),
-                    None,
-                )
-                if trigger is None:
+                if not any(item.id == trigger_id for item in automation.triggers):
                     message = "Trigger does not belong to this automation"
                     await self._log(automation_id, "skipped", message, triggered_at)
                     return DispatchResult(automation_id, trigger_id, "skipped", message)
-
-                conditions_match, reason = await self._evaluate_conditions(
-                    automation, triggered_at
-                )
+                remaining = self._cooldowns.get(automation_id, 0.0) - self._now()
+                if remaining > 0:
+                    message = f"Cooldown active for {remaining:.1f} more seconds"
+                    await self._log(automation_id, "skipped", message, triggered_at)
+                    return DispatchResult(automation_id, trigger_id, "cooldown", message)
+                conditions_match, reason = await self._evaluate_conditions(automation, triggered_at)
+                if abort_event.is_set():
+                    await self._log(automation_id, "aborted", "Execution aborted during condition evaluation", triggered_at)
+                    return DispatchResult(automation_id, trigger_id, "aborted", "Execution aborted")
                 if not conditions_match:
                     message = f"Condition not met: {reason}"
                     await self._log(automation_id, "skipped", message, triggered_at)
                     return DispatchResult(automation_id, trigger_id, "skipped", message)
-
-                # Condition evaluation may await HA state/calendar I/O. Resolve a
-                # fresh snapshot afterwards and only execute if the definition is
-                # still byte-for-byte equivalent at the model level to the one
-                # whose conditions were checked. This prevents a save/delete
-                # during evaluation from running unchecked actions.
-                latest_automation = self._resolve_automation(automation_id)
-                if latest_automation is None:
+                latest = self._resolve_automation(automation_id)
+                if latest is None:
                     message = "Automation was deleted while conditions were evaluated"
                     await self._log(automation_id, "skipped", message, triggered_at)
                     return DispatchResult(automation_id, trigger_id, "skipped", message)
-                if latest_automation != automation:
+                if latest != automation:
                     message = "Automation changed while conditions were evaluated"
                     await self._log(automation_id, "skipped", message, triggered_at)
                     return DispatchResult(automation_id, trigger_id, "skipped", message)
-
-                executed = await self._execute_actions(
-                    latest_automation, trigger_id, triggered_at, dict(payload or {})
-                )
+                run_payload = dict(payload or {})
+                run_payload["_abort_event"] = abort_event
+                executed = await self._execute_actions(latest, trigger_id, triggered_at, run_payload)
+                if abort_event.is_set():
+                    await self._log(automation_id, "aborted", "Execution stopped cooperatively; completed service calls were not rolled back", triggered_at)
+                    return DispatchResult(automation_id, trigger_id, "aborted", "Execution aborted")
                 if executed is False:
-                    return DispatchResult(
-                        automation_id, trigger_id, "skipped", "No action was executed"
-                    )
+                    return DispatchResult(automation_id, trigger_id, "skipped", "No action was executed")
+                cooldown = float(getattr(latest, "execution", {}).get("cooldown_seconds", 0))
+                if cooldown:
+                    self._cooldowns[automation_id] = self._now() + cooldown
                 return DispatchResult(automation_id, trigger_id, "executed")
         finally:
             self._active.discard(automation_id)
+            self._abort_events.pop(automation_id, None)
 
     def stop(self) -> None:
-        """Reject new work and allow queued requests to leave without starting."""
+        """Reject new work and request cooperative abort of active runs."""
         self._stopped = True
+        for event in self._abort_events.values():
+            event.set()
