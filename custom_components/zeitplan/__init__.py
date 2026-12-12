@@ -24,6 +24,8 @@ from .access_control import (empty_access_control, normalize_access_control, pro
 from .security import async_execute_as_creator, get_authorized_upcoming_events
 from .model import ScheduleError, async_condition_matches, async_condition_report, condition_matches, resolve_label_target_action, season_matches, validate_schedule
 from .scheduler import ScheduleEngine
+from .automation import schedule_to_automation
+from .dispatcher import AutomationDispatcher
 from .season_days import (DEFAULT_GERMAN_SEASON_DAYS, DEFAULT_ISLAMIC_SEASON_DAYS, normalize_season_days, normalize_season_settings, season_day_date, validate_season_day)
 
 _LOGGER = logging.getLogger(__name__)
@@ -512,22 +514,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         data["history"].append(entry)
         data["history"] = prune_history_entries(data["history"], data["history_retention_days"])
 
-    async def execute(schedule: dict[str, Any], due) -> None:
-        """Evaluate once, then run each target independently and sequentially."""
+    async def execute_legacy_actions(schedule: dict[str, Any], due) -> bool:
+        """Run legacy targets after the shared dispatcher approved the automation."""
         current = next((item for item in data["schedules"] if item.get("id") == schedule.get("id")), None)
         if current is None:
-            return
+            return False
         schedule = current
         if not schedule.get("enabled", True):
             log(schedule, "skipped", "Zeitplan deaktiviert", due)
             await persist()
-            return
-
-        condition_ok, reason = await async_condition_matches(hass, schedule.get("condition"), due)
-        if not condition_ok:
-            log(schedule, "skipped", f"Bedingung nicht erfüllt: {reason}", due)
-            await persist()
-            return
+            return False
 
         # Resolve label targets at execution time so newly assigned entities are included.
         # The registry snapshot is cached and invalidated by HA registry update events.
@@ -620,6 +616,62 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if ran == 0:
             log(schedule, "skipped", "Keine Zielaktion wurde ausgeführt", due)
         await persist()
+        return ran > 0
+
+    def resolve_automation(automation_id: str):
+        current = next(
+            (item for item in data["schedules"] if item.get("id") == automation_id),
+            None,
+        )
+        return schedule_to_automation(current) if current is not None else None
+
+    async def evaluate_automation_conditions(automation, triggered_at):
+        return await async_condition_matches(hass, automation.conditions, triggered_at)
+
+    async def execute_automation_actions(automation, trigger_id, triggered_at, payload):
+        schedule_id = automation.source.get("schedule_id")
+        current = next(
+            (item for item in data["schedules"] if item.get("id") == schedule_id),
+            None,
+        )
+        if current is None:
+            return False
+        return await execute_legacy_actions(current, triggered_at)
+
+    async def log_dispatch(automation_id, status, message, triggered_at):
+        current = next(
+            (item for item in data["schedules"] if item.get("id") == automation_id),
+            None,
+        )
+        log(
+            current or {"id": automation_id, "name": automation_id, "targets": []},
+            status,
+            message,
+            triggered_at,
+        )
+        await persist()
+
+    dispatcher = AutomationDispatcher(
+        resolve_automation=resolve_automation,
+        evaluate_conditions=evaluate_automation_conditions,
+        execute_actions=execute_automation_actions,
+        log=log_dispatch,
+        max_concurrent=1,
+    )
+    data["dispatcher"] = dispatcher
+    entry.async_on_unload(dispatcher.stop)
+
+    async def execute(schedule: dict[str, Any], due) -> None:
+        """Route legacy time occurrences through the shared automation dispatcher."""
+        # Validate the adapter representation before dispatching. The dispatcher
+        # resolves the latest stored definition again after acquiring its lock.
+        definition = schedule_to_automation(schedule)
+        await dispatcher.async_dispatch(
+            definition.id,
+            f"{definition.id}:time",
+            due,
+            {"source": "legacy_schedule"},
+        )
 
     async def safety_changed(status: dict[str, Any]) -> None:
         data["engine_safety"] = dict(status)
