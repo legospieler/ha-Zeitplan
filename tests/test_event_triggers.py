@@ -53,6 +53,26 @@ class TriggerValidationTests(unittest.TestCase):
         })
         self.assertEqual(result["zone_entity_id"], "zone.office")
 
+    def test_trigger_filters_are_validated_and_preserved(self):
+        result = triggers.validate_event_trigger("state", {
+            "entity_id": "binary_sensor.window", "to": "on",
+            "filters": {
+                "status": "available", "type": "binary_sensor", "area": "kitchen",
+                "floor": "ground", "group": "security", "label": "windows",
+            },
+        })
+        self.assertEqual(result["filters"]["label"], "windows")
+        with self.assertRaises(triggers.EventTriggerError):
+            triggers.validate_event_trigger("state", {
+                "entity_id": "binary_sensor.window", "to": "on",
+                "filters": {"status": "maybe"},
+            })
+        with self.assertRaises(triggers.EventTriggerError):
+            triggers.validate_event_trigger("state", {
+                "entity_id": "binary_sensor.window", "to": "on",
+                "filters": {"unsupported": "value"},
+            })
+
     def test_multiple_entities_and_zones_are_normalized_with_legacy_aliases(self):
         result = triggers.validate_event_trigger("presence", {
             "entity_ids": ["person.alex", "device_tracker.phone"],
