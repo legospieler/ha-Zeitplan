@@ -38,10 +38,16 @@ class AutomationManagementCardTests(unittest.TestCase):
         self.assertIn("await this.refreshAll()", self.source)
         self.assertIn("await refreshAllZeitplanCards()", self.source)
 
-    def test_event_editor_keeps_actions_entity_scoped(self):
-        self.assertIn("entity_id:target,domain:", self.source)
-        self.assertIn("service_data:serviceData", self.source)
-        self.assertNotIn("area_id:", self.source.split("class ZeitplanAutomationsCard", 1)[1])
+    def test_event_actions_reuse_schedule_target_editor_and_all_picker_filters(self):
+        section = self.source.split("class ZeitPlanAutomationsCard", 1)[1] if "class ZeitPlanAutomationsCard" in self.source else self.source.split("class ZeitplanAutomationsCard", 1)[1]
+        for token in ("this.targetEditor(", "this.bindTargets()", "data-action-up", "data-action-down"):
+            self.assertIn(token, section)
+        for token in ('id="picker-floor"', 'id="picker-area"', 'id="picker-category"', 'id="picker-group"', 'id="picker-label"'):
+            self.assertIn(token, self.source)
+        self.assertIn("label_actions", section)
+        self.assertIn("config:{target:", section)
+        self.assertNotIn('id="event-domain"', section)
+        self.assertNotIn('id="event-service"', section)
 
     def test_supported_locales_have_matching_automation_translations(self):
         de = json.loads((TRANSLATIONS / "de.json").read_text(encoding="utf-8"))
