@@ -43,7 +43,7 @@ def _platforms_for_entry(entry: ConfigEntry) -> list:
     return platforms
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.7.0b2.js"
+CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.7.0b3.js"
 LEGACY_CARD_RESOURCE_URLS = (
     "/zeitplan/zeitplan-card-0.6.2-beta.3.js",
     "/zeitplan/zeitplan-card-0.6.2-beta.2.js",
@@ -1582,11 +1582,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 raise AutomationError("Dieser Speichervorgang unterstützt nur Ereignis-Automationen")
             for trigger in candidate.triggers:
                 normalized_trigger = validate_event_trigger(trigger.type, trigger.config)
-                if hass.states.get(normalized_trigger["entity_id"]) is None:
-                    raise AutomationError(f"Trigger-Entität {normalized_trigger['entity_id']} ist nicht vorhanden")
-                zone_entity_id = normalized_trigger.get("zone_entity_id")
-                if zone_entity_id and hass.states.get(zone_entity_id) is None:
-                    raise AutomationError(f"Zone {zone_entity_id} ist nicht vorhanden")
+                for entity_id in normalized_trigger["entity_ids"]:
+                    if hass.states.get(entity_id) is None:
+                        raise AutomationError(f"Trigger-Entität {entity_id} ist nicht vorhanden")
+                for zone_entity_id in normalized_trigger.get("zone_entity_ids", []):
+                    if hass.states.get(zone_entity_id) is None:
+                        raise AutomationError(f"Zone {zone_entity_id} ist nicht vorhanden")
             _validate_condition_entities(hass, candidate.conditions)
             normalized_actions = []
             for action in candidate.actions:

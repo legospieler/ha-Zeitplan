@@ -53,6 +53,40 @@ class TriggerValidationTests(unittest.TestCase):
         })
         self.assertEqual(result["zone_entity_id"], "zone.office")
 
+    def test_trigger_filters_are_validated_and_preserved(self):
+        result = triggers.validate_event_trigger("state", {
+            "entity_id": "binary_sensor.window", "to": "on",
+            "filters": {
+                "status": "available", "type": "binary_sensor", "area": "kitchen",
+                "floor": "ground", "group": "security", "label": "windows",
+            },
+        })
+        self.assertEqual(result["filters"]["label"], "windows")
+        with self.assertRaises(triggers.EventTriggerError):
+            triggers.validate_event_trigger("state", {
+                "entity_id": "binary_sensor.window", "to": "on",
+                "filters": {"status": "maybe"},
+            })
+        with self.assertRaises(triggers.EventTriggerError):
+            triggers.validate_event_trigger("state", {
+                "entity_id": "binary_sensor.window", "to": "on",
+                "filters": {"unsupported": "value"},
+            })
+
+    def test_multiple_entities_and_zones_are_normalized_with_legacy_aliases(self):
+        result = triggers.validate_event_trigger("presence", {
+            "entity_ids": ["person.alex", "device_tracker.phone"],
+            "event": "leave_zone",
+            "zone_entity_ids": ["zone.home", "zone.office"],
+        })
+        self.assertEqual(result["entity_id"], "person.alex")
+        self.assertEqual(result["entity_ids"], ["person.alex", "device_tracker.phone"])
+        self.assertEqual(result["zone_entity_ids"], ["zone.home", "zone.office"])
+        with self.assertRaises(triggers.EventTriggerError):
+            triggers.validate_event_trigger("presence", {
+                "entity_ids": ["person.alex", "person.alex"], "event": "departure"
+            })
+
 
 class EventTriggerManagerTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -133,6 +167,28 @@ class EventTriggerManagerTests(unittest.IsolatedAsyncioTestCase):
         ])
         await self.fire("person.alex", state("Büro"), state("home"))
         self.assertEqual([item[0] for item in self.dispatches][-1], "automation.arrival")
+
+    async def test_multiple_selected_people_and_devices_dispatch_once_per_automation(self):
+        self.current_states["person.alex"] = state("home")
+        self.current_states["device_tracker.phone"] = state("home")
+        self.automations = [automation("presence", {
+            "entity_ids": ["person.alex", "device_tracker.phone"], "event": "departure"
+        })]
+        self.manager.start()
+        self.assertEqual(self.subscriptions[-1]["entity_ids"], {"person.alex", "device_tracker.phone"})
+        await self.fire("person.alex", state("home"), state("not_home"))
+        await self.fire("device_tracker.phone", state("home"), state("not_home"))
+        self.assertEqual(len(self.dispatches), 2)
+
+    async def test_leave_zone_matches_any_selected_zone(self):
+        self.zone = state("zoning", friendly_name="Büro")
+        self.automations = [automation("presence", {
+            "entity_id": "person.alex", "event": "leave_zone",
+            "zone_entity_ids": ["zone.home", "zone.office"],
+        })]
+        self.manager.start()
+        await self.fire("person.alex", state("Büro"), state("home"))
+        self.assertEqual(len(self.dispatches), 1)
 
     async def test_refresh_unsubscribes_old_entities_and_stop_cleans_up(self):
         self.automations = [automation("state", {"entity_id": "binary_sensor.old", "to": "on"})]

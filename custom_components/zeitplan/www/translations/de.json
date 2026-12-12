@@ -677,5 +677,17 @@
   "picker.status": "Status",
   "picker.all_statuses": "Alle Status",
   "picker.available": "Verfügbar",
-  "picker.unavailable": "Nicht verfügbar"
+  "picker.unavailable": "Nicht verfügbar",
+  "automation.trigger_filters": "Auslöser filtern",
+  "automation.filter_any": "Alle",
+  "automation.filter_status": "Status / Verfügbarkeit",
+  "automation.filter_type": "Entitätstyp",
+  "automation.filter_area": "Bereich",
+  "automation.filter_floor": "Etage",
+  "automation.filter_group": "Gruppe",
+  "automation.filter_label": "Label",
+  "automation.selection_mode": "Auswahl",
+  "automation.selection_simple": "Einfach",
+  "automation.selection_advanced": "Erweitert",
+  "automation.trigger_entities": "Auslöser-Entitäten"
 }
