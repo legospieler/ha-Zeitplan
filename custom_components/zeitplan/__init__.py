@@ -1582,11 +1582,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 raise AutomationError("Dieser Speichervorgang unterstützt nur Ereignis-Automationen")
             for trigger in candidate.triggers:
                 normalized_trigger = validate_event_trigger(trigger.type, trigger.config)
-                if hass.states.get(normalized_trigger["entity_id"]) is None:
-                    raise AutomationError(f"Trigger-Entität {normalized_trigger['entity_id']} ist nicht vorhanden")
-                zone_entity_id = normalized_trigger.get("zone_entity_id")
-                if zone_entity_id and hass.states.get(zone_entity_id) is None:
-                    raise AutomationError(f"Zone {zone_entity_id} ist nicht vorhanden")
+                for entity_id in normalized_trigger["entity_ids"]:
+                    if hass.states.get(entity_id) is None:
+                        raise AutomationError(f"Trigger-Entität {entity_id} ist nicht vorhanden")
+                for zone_entity_id in normalized_trigger.get("zone_entity_ids", []):
+                    if hass.states.get(zone_entity_id) is None:
+                        raise AutomationError(f"Zone {zone_entity_id} ist nicht vorhanden")
             _validate_condition_entities(hass, candidate.conditions)
             normalized_actions = []
             for action in candidate.actions:
