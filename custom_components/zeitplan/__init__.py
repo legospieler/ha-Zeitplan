@@ -379,9 +379,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _LOGGER.exception("Invalid stored schedule ignored: %s", raw.get("id", "?"))
 
     automations = []
+    used_automation_ids = {item["id"] for item in schedules}
     for raw in saved.get("automations", []):
         try:
             automation = validate_automation(raw)
+            if automation.id in used_automation_ids:
+                raise AutomationError(f"Duplicate automation ID: {automation.id}")
+            used_automation_ids.add(automation.id)
             if automation.automation_type != "event":
                 raise AutomationError("Only event automations are supported by this trigger provider")
             if automation.source.get("kind") != "native_event" or not isinstance(automation.source.get("created_by"), str):
@@ -1544,6 +1548,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             return
         try:
             candidate = validate_automation(msg["automation"])
+            if any(item.get("id") == candidate.id for item in data["schedules"]):
+                raise AutomationError("Die ID wird bereits von einem Zeitplan verwendet")
             if candidate.automation_type != "event":
                 raise AutomationError("Dieser Speichervorgang unterstützt nur Ereignis-Automationen")
             for trigger in candidate.triggers:
