@@ -677,5 +677,17 @@
   "picker.status": "Status",
   "picker.all_statuses": "All statuses",
   "picker.available": "Available",
-  "picker.unavailable": "Unavailable"
+  "picker.unavailable": "Unavailable",
+  "automation.trigger_filters": "Filter triggers",
+  "automation.filter_any": "All",
+  "automation.filter_status": "Status / availability",
+  "automation.filter_type": "Entity type",
+  "automation.filter_area": "Area",
+  "automation.filter_floor": "Floor",
+  "automation.filter_group": "Group",
+  "automation.filter_label": "Label",
+  "automation.selection_mode": "Selection",
+  "automation.selection_simple": "Simple",
+  "automation.selection_advanced": "Advanced",
+  "automation.trigger_entities": "Trigger entities"
 }
