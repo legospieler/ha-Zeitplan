@@ -1516,6 +1516,96 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await persist()
         engine.reschedule()
         connection.send_result(msg["id"], True)
+    @websocket_api.websocket_command({vol.Required("type"): "zeitplan/automation/list"})
+    @websocket_api.async_response
+    async def ws_automation_list(hass, connection, msg):
+        if not require_admin(connection, msg["id"]):
+            return
+        connection.send_result(msg["id"], [item.to_dict() for item in data["automations"]])
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "zeitplan/automation/save",
+        vol.Required("automation"): dict,
+    })
+    @websocket_api.async_response
+    async def ws_automation_save(hass, connection, msg):
+        if not require_admin(connection, msg["id"]):
+            return
+        try:
+            candidate = validate_automation(msg["automation"])
+            if candidate.automation_type != "event":
+                raise AutomationError("Dieser Speichervorgang unterstützt nur Ereignis-Automationen")
+            for trigger in candidate.triggers:
+                validate_event_trigger(trigger.type, trigger.config)
+            _validate_condition_entities(hass, candidate.conditions)
+            normalized_actions = []
+            for action in candidate.actions:
+                if action.type != "service":
+                    raise AutomationError(f"Nicht unterstützter Aktionstyp: {action.type}")
+                config = dict(action.config)
+                entity_id = config.get("entity_id")
+                if not isinstance(entity_id, str) or hass.states.get(entity_id) is None:
+                    raise AutomationError(f"Aktionsziel {entity_id!r} ist nicht vorhanden")
+                domain = config.get("domain")
+                service = config.get("service")
+                service_data = config.get("service_data", {})
+                if not isinstance(domain, str) or not domain or not isinstance(service, str) or not service:
+                    raise AutomationError("Jede Dienstaktion benötigt Domain und Dienst")
+                if not hass.services.has_service(domain, service):
+                    raise AutomationError(f"Home-Assistant-Dienst {domain}.{service} ist nicht registriert")
+                if not isinstance(service_data, dict):
+                    raise AutomationError("service_data muss ein Objekt sein")
+                if "entity_id" in service_data and service_data["entity_id"] != entity_id:
+                    raise AutomationError("service_data.entity_id muss mit dem Aktionsziel übereinstimmen")
+                if "continue_on_error" in config and type(config["continue_on_error"]) is not bool:
+                    raise AutomationError("continue_on_error muss ein Wahrheitswert sein")
+                normalized_actions.append({
+                    "id": action.id, "type": action.type,
+                    "config": {
+                        "entity_id": entity_id, "domain": domain, "service": service,
+                        "service_data": service_data,
+                        "continue_on_error": config.get("continue_on_error", False),
+                    },
+                })
+            existing = next((item for item in data["automations"] if item.id == candidate.id), None)
+            user = connection.user
+            creator_id = (
+                existing.source.get("created_by")
+                if existing is not None
+                else getattr(user, "id", None)
+            )
+            if not creator_id:
+                raise AutomationError("Der Ersteller der Automation konnte nicht ermittelt werden")
+            payload = candidate.to_dict()
+            payload["actions"] = normalized_actions
+            payload["source"] = {"kind": "native_event", "created_by": creator_id}
+            normalized = validate_automation(payload)
+            data["automations"] = [
+                item for item in data["automations"] if item.id != normalized.id
+            ] + [normalized]
+            await persist()
+            event_trigger_manager.refresh()
+            connection.send_result(msg["id"], normalized.to_dict())
+        except (AutomationError, EventTriggerError, ScheduleError, ValueError, TypeError, KeyError) as err:
+            connection.send_error(msg["id"], "invalid_automation", str(err))
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "zeitplan/automation/delete",
+        vol.Required("automation_id"): str,
+    })
+    @websocket_api.async_response
+    async def ws_automation_delete(hass, connection, msg):
+        if not require_admin(connection, msg["id"]):
+            return
+        existing = next((item for item in data["automations"] if item.id == msg["automation_id"]), None)
+        if existing is None:
+            connection.send_error(msg["id"], "not_found", "Automation nicht gefunden")
+            return
+        data["automations"] = [item for item in data["automations"] if item.id != msg["automation_id"]]
+        await persist()
+        event_trigger_manager.refresh()
+        connection.send_result(msg["id"], True)
+
     command_handlers = {
         handler._ws_command: handler
         for handler in (
@@ -1524,6 +1614,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ws_toggle, ws_entity_toggle, ws_upcoming, ws_entity_global_toggle,
             ws_safety_resume, ws_season_settings_save, ws_season_day_save,
             ws_season_day_delete, ws_history_settings,
+            ws_automation_list, ws_automation_save, ws_automation_delete,
         )
     }
     data["websocket_handlers"] = command_handlers
