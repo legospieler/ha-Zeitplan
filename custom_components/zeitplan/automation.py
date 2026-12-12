@@ -82,7 +82,7 @@ class AutomationDefinition:
     schema_version: int = AUTOMATION_SCHEMA_VERSION
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "schema_version": self.schema_version,
             "id": self.id,
             "name": self.name,
@@ -92,8 +92,10 @@ class AutomationDefinition:
             "conditions": deepcopy(self.conditions),
             "actions": [item.to_dict() for item in self.actions],
             "source": deepcopy(self.source),
-            "execution": deepcopy(self.execution),
         }
+        if self.execution:
+            result["execution"] = deepcopy(self.execution)
+        return result
 
 
 def validate_automation(data: dict[str, Any]) -> AutomationDefinition:
@@ -165,7 +167,7 @@ def validate_automation(data: dict[str, Any]) -> AutomationDefinition:
     cooldown = execution.get('cooldown_seconds', 0)
     if type(cooldown) not in (int, float) or not 0 <= cooldown <= 86400:
         raise AutomationError('Cooldown must be between 0 and 86400 seconds')
-    execution = {'cooldown_seconds': float(cooldown)}
+    execution = {'cooldown_seconds': float(cooldown)} if 'cooldown_seconds' in execution else {}
 
     return AutomationDefinition(
         id=automation_id,
