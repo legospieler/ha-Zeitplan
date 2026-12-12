@@ -1,4 +1,4 @@
-# ha-Zeitplan für Home Assistant
+# ZeitPlan für Home Assistant
 
 <div align="center">
 
@@ -6,15 +6,15 @@
 
 [![Im Home-Assistant-Marketplace öffnen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=legospieler&repository=ha-zeitplan&category=integration)
 
-Mit ha-Zeitplan legst du fest, **wann** Home Assistant etwas tun soll und **unter welchen Bedingungen**. Zum Beispiel: Rollläden werktags morgens öffnen, aber nur, wenn niemand im Urlaub ist.
+Mit ZeitPlan legst du fest, **wann** Home Assistant etwas tun soll und **unter welchen Bedingungen**. Zum Beispiel: Rollläden werktags morgens öffnen, aber nur, wenn niemand im Urlaub ist.
 
 </div>
 
 ---
 
-## Was ist ha-Zeitplan?
+## Was ist ZeitPlan?
 
-ha-Zeitplan ist eine eigenständige Home-Assistant-Integration. Du erstellst damit Zeitpläne direkt in Home Assistant und verknüpfst sie mit deinen vorhandenen Geräten und Entitäten.
+ZeitPlan ist eine eigenständige Home-Assistant-Integration. Du erstellst damit Zeitpläne direkt in Home Assistant und verknüpfst sie mit deinen vorhandenen Geräten und Entitäten.
 
 Du kannst zum Beispiel:
 
@@ -25,11 +25,11 @@ Du kannst zum Beispiel:
 - Zeitpläne vom Urlaubsmodus oder einem Kalendereintrag abhängig machen.
 - Wiederkehrende Termine als **Serie** verwalten und einzelne Termine daraus aussetzen.
 
-Deine vorhandenen Home-Assistant-Automationen bleiben davon unberührt. ha-Zeitplan ersetzt sie nicht.
+Deine vorhandenen Home-Assistant-Automationen bleiben davon unberührt. ZeitPlan ersetzt sie nicht.
 
 ## Schnellstart
 
-Wenn ha-Zeitplan installiert ist, kannst du in wenigen Schritten deinen ersten Zeitplan erstellen:
+Wenn ZeitPlan installiert ist, kannst du in wenigen Schritten deinen ersten Zeitplan erstellen:
 
 Beim Erstellen eines Zeitplans führt dich der Editor schrittweise durch Auslöser, Aktionen und Ausführungstage:
 
@@ -102,13 +102,13 @@ Die Bedingungen werden zum Ausführungszeitpunkt geprüft. Ist eine notwendige B
 
 ## Die Karten im Dashboard
 
-ha-Zeitplan stellt eigene Lovelace-Karten bereit. Du kannst die Karten einzeln zu deinen Dashboards hinzufügen.
+ZeitPlan stellt eigene Lovelace-Karten bereit. Du kannst die Karten einzeln zu deinen Dashboards hinzufügen.
 
 ### Kalenderansicht
 
 Die Kalenderkarte zeigt deine Zeitpläne in einer übersichtlichen Kalenderansicht. Du kannst zwischen Tages-, Wochen- und Monatsansicht wechseln.
 
-![Monatsansicht des ha-Zeitplan-Kalenders](docs/screenshots/dec4361e-78a8-48fc-9858-1968ff1ba6dd.jpeg)
+![Monatsansicht des ZeitPlan-Kalenders](docs/screenshots/dec4361e-78a8-48fc-9858-1968ff1ba6dd.jpeg)
 
 | Karte | Wofür ist sie da? |
 |---|---|
@@ -124,9 +124,9 @@ Die Karten verwenden die Farben und Gestaltungsvorgaben des aktiven Home-Assista
 
 ### Kalender in Home Assistant
 
-Zusätzlich zur Lovelace-Karte kann ha-Zeitplan eine native, schreibgeschützte Kalender-Entität bereitstellen: `calendar.ha_zeitplan`.
+Zusätzlich zur Lovelace-Karte kann ZeitPlan eine native, schreibgeschützte Kalender-Entität bereitstellen: `calendar.ha_zeitplan`.
 
-Damit kannst du deine Zeitplan-Termine auch in Home-Assistant-Ansichten verwenden, die Kalender-Entitäten unterstützen. Die Termine lassen sich dort ansehen, aber nicht bearbeiten. Änderungen nimmst du weiterhin in ha-Zeitplan vor. Einen öffentlich erreichbaren iCal- oder ICS-Feed stellt ha-Zeitplan nicht bereit.
+Damit kannst du deine Zeitplan-Termine auch in Home-Assistant-Ansichten verwenden, die Kalender-Entitäten unterstützen. Die Termine lassen sich dort ansehen, aber nicht bearbeiten. Änderungen nimmst du weiterhin in ZeitPlan vor. Einen öffentlich erreichbaren iCal- oder ICS-Feed stellt ZeitPlan nicht bereit.
 
 In den Integrationseinstellungen kannst du die Kalender-Entität ein- oder ausschalten. Dort kannst du auch für jede Bedingungsart festlegen, wie Termine angezeigt werden, wenn die Bedingung aktuell nicht erfüllt ist:
 
@@ -143,27 +143,27 @@ Diese Einstellungen verändern ausschließlich die Kalenderanzeige. Sie ändern 
 2. Wähle **Über Link hinzufügen**.
 3. Trage als Repository-Adresse ein: `https://github.com/legospieler/ha-zeitplan`
 4. Füge das Repository als **Integration** hinzu.
-5. Öffne **ha-Zeitplan**, wähle **Installieren** und bestätige die angezeigte Version.
+5. Öffne **ZeitPlan**, wähle **Installieren** und bestätige die angezeigte Version.
 6. Starte anschließend die Einrichtung der Integration.
 
-Wenn der Einrichtungsdialog geschlossen wurde, kannst du ha-Zeitplan später über **Einstellungen → Geräte & Dienste → Integration hinzufügen** einrichten.
+Wenn der Einrichtungsdialog geschlossen wurde, kannst du ZeitPlan später über **Einstellungen → Geräte & Dienste → Integration hinzufügen** einrichten.
 
 [Repository im Home-Assistant-Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=legospieler&repository=ha-zeitplan&category=integration)
 
 ### Manuelle Installation
 
 1. Erstelle zunächst ein Backup deiner Home-Assistant-Installation.
-2. Lade das Repository als ZIP-Datei herunter: [ha-Zeitplan auf GitHub](https://github.com/legospieler/ha-zeitplan).
+2. Lade das Repository als ZIP-Datei herunter: [ZeitPlan auf GitHub](https://github.com/legospieler/ha-zeitplan).
 3. Entpacke die ZIP-Datei.
 4. Kopiere den Ordner `custom_components/zeitplan` in den Ordner `config/custom_components/` deiner Home-Assistant-Installation.
 5. Starte Home Assistant neu.
-6. Füge ha-Zeitplan über **Einstellungen → Geräte & Dienste → Integration hinzufügen** hinzu.
+6. Füge ZeitPlan über **Einstellungen → Geräte & Dienste → Integration hinzufügen** hinzu.
 
-Nach der Einrichtung registriert ha-Zeitplan die Lovelace-Karten automatisch. Du findest sie beim Hinzufügen einer Karte unter den benutzerdefinierten Karten mit dem Namen **Zeitplan**.
+Nach der Einrichtung registriert ZeitPlan die Lovelace-Karten automatisch. Du findest sie beim Hinzufügen einer Karte unter den benutzerdefinierten Karten mit dem Namen **Zeitplan**.
 
 ## Einrichtung und Einstellungen
 
-Nach dem Hinzufügen findest du die Einstellungen unter **Einstellungen → Geräte & Dienste → ha-Zeitplan → Konfigurieren**.
+Nach dem Hinzufügen findest du die Einstellungen unter **Einstellungen → Geräte & Dienste → ZeitPlan → Konfigurieren**.
 
 Dort kannst du insbesondere die native Kalender-Entität aktivieren oder deaktivieren und festlegen, wie Termine mit aktuell nicht erfüllten Bedingungen im Kalender angezeigt werden.
 
@@ -181,7 +181,7 @@ Home-Assistant-Administratoren behalten den vollständigen Zugriff.
 
 Im Ausführungsprotokoll kannst du nachvollziehen, ob eine Aktion erfolgreich war oder ob ein Fehler aufgetreten ist. Auch das Anlegen, Ändern und Löschen von Zeitplänen wird dokumentiert.
 
-Wenn im zentralen Ausführungspfad wiederholt unerwartete Fehler auftreten, kann ha-Zeitplan die Ausführung vorsorglich anhalten. Der Status wird als **Ausführung angehalten** angezeigt. Prüfe in diesem Fall zuerst das Protokoll und die Ursache. Ein Administrator kann die Ausführung anschließend manuell wieder aktivieren.
+Wenn im zentralen Ausführungspfad wiederholt unerwartete Fehler auftreten, kann ZeitPlan die Ausführung vorsorglich anhalten. Der Status wird als **Ausführung angehalten** angezeigt. Prüfe in diesem Fall zuerst das Protokoll und die Ursache. Ein Administrator kann die Ausführung anschließend manuell wieder aktivieren.
 
 Termine, die während eines Home-Assistant-Ausfalls oder Neustarts verpasst werden, werden nicht nachträglich ausgeführt.
 
@@ -189,15 +189,15 @@ Termine, die während eines Home-Assistant-Ausfalls oder Neustarts verpasst werd
 
 ### Muss ich HACS oder eine andere Lovelace-Erweiterung installieren?
 
-Nein. ha-Zeitplan bringt die benötigten Karten selbst mit. Für die Darstellung ist keine zusätzliche HACS-Karten-Erweiterung erforderlich.
+Nein. ZeitPlan bringt die benötigten Karten selbst mit. Für die Darstellung ist keine zusätzliche HACS-Karten-Erweiterung erforderlich.
 
 ### Werden meine bestehenden Automationen verändert?
 
-Nein. ha-Zeitplan verwaltet seine eigenen Zeitpläne. Bestehende Home-Assistant-Automationen bleiben unverändert.
+Nein. ZeitPlan verwaltet seine eigenen Zeitpläne. Bestehende Home-Assistant-Automationen bleiben unverändert.
 
 ### Kann ich Termine im Home-Assistant-Kalender bearbeiten?
 
-Nein. Die Kalender-Entität ist schreibgeschützt. Erstellen und ändern kannst du Zeitpläne in den ha-Zeitplan-Karten.
+Nein. Die Kalender-Entität ist schreibgeschützt. Erstellen und ändern kannst du Zeitpläne in den ZeitPlan-Karten.
 
 ### Wird ein Termin nachgeholt, wenn Home Assistant zur geplanten Zeit ausgeschaltet war?
 
@@ -212,7 +212,7 @@ Ein ausgeblendeter Eintrag erscheint nicht im nativen Kalender. Ein deaktivierte
 Wenn etwas nicht wie erwartet funktioniert:
 
 1. Prüfe zuerst das **Ausführungsprotokoll**.
-2. Notiere, welche Version von ha-Zeitplan und Home Assistant du verwendest.
+2. Notiere, welche Version von ZeitPlan und Home Assistant du verwendest.
 3. Beschreibe die Schritte, mit denen sich das Problem nachvollziehen lässt.
 4. Öffne bei Bedarf einen [Fehlerbericht auf GitHub](https://github.com/legospieler/ha-zeitplan/issues).
 
@@ -220,7 +220,7 @@ Bitte veröffentliche keine Passwörter, Zugriffstoken oder andere vertrauliche 
 
 ## Lizenz
 
-ha-Zeitplan wird unter **GNU Affero General Public License v3.0 only (AGPL-3.0-only)** veröffentlicht. Die Lizenzbedingungen stehen in der Datei [LICENSE](LICENSE).
+ZeitPlan wird unter **GNU Affero General Public License v3.0 only (AGPL-3.0-only)** veröffentlicht. Die Lizenzbedingungen stehen in der Datei [LICENSE](LICENSE).
 
 ---
 
