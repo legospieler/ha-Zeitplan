@@ -46,6 +46,15 @@ def validate_event_trigger(trigger_type: str, config: dict[str, Any]) -> dict[st
     result["entity_ids"] = entity_ids
     # Keep entity_id as a compatibility alias for existing b1/b2 records.
     result["entity_id"] = entity_ids[0]
+    filters = result.get("filters", {})
+    allowed_filters = {"status", "type", "area", "floor", "group", "label"}
+    if not isinstance(filters, dict) or set(filters) - allowed_filters or any(
+        not isinstance(value, str) or len(value) > 128 for value in filters.values()
+    ):
+        raise EventTriggerError("Trigger filters must contain supported string values")
+    if filters.get("status", "") not in {"", "available", "unavailable"}:
+        raise EventTriggerError("Trigger availability filter is invalid")
+    result["filters"] = dict(filters)
 
     if trigger_type == "state":
         if "from" not in result and "to" not in result:
