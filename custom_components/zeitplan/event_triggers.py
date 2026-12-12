@@ -114,6 +114,8 @@ def matches_presence_trigger(
     old_value, new_value = _state_value(old_state), _state_value(new_state)
     if old_value is None or new_value is None or old_value == new_value:
         return False
+    if old_value in {"unknown", "unavailable"} or new_value in {"unknown", "unavailable"}:
+        return False
     event = config["event"]
     if event == "arrival":
         return old_value != "home" and new_value == "home"
@@ -202,7 +204,10 @@ class EventTriggerManager:
         new_state = event_data.get("new_state")
         if not isinstance(entity_id, str) or new_state is None:
             return
+        dispatched_automations: set[str] = set()
         for automation, trigger_id, trigger_type, config in tuple(self._triggers.get(entity_id, ())):
+            if automation.id in dispatched_automations:
+                continue
             matched = False
             if trigger_type == "state":
                 matched = matches_state_trigger(config, old_state, new_state)
@@ -220,21 +225,23 @@ class EventTriggerManager:
                 value = _numeric_state(new_state)
                 if value is None:
                     continue
+                old_value = _numeric_state(old_state)
                 threshold = runtime.config["above"] if "above" in runtime.config else runtime.config["below"]
                 hysteresis = runtime.config["hysteresis"]
                 if "above" in runtime.config:
-                    if runtime.armed and value > threshold:
+                    if runtime.armed and old_value is not None and old_value <= threshold < value:
                         matched = True
                         runtime.armed = False
                     elif not runtime.armed and value <= threshold - hysteresis:
                         runtime.armed = True
                 else:
-                    if runtime.armed and value < threshold:
+                    if runtime.armed and old_value is not None and old_value >= threshold > value:
                         matched = True
                         runtime.armed = False
                     elif not runtime.armed and value >= threshold + hysteresis:
                         runtime.armed = True
             if matched:
+                dispatched_automations.add(automation.id)
                 await self._dispatch(
                     automation.id,
                     trigger_id,
