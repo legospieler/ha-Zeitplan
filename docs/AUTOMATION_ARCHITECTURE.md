@@ -1,0 +1,57 @@
+# ZeitPlan 0.7 – Gemeinsamer Automationsmanager
+
+## Ziel
+
+ZeitPlan 0.7 führt Zeitpläne, ereignisgesteuerte Automationen und die
+Heizungssteuerung auf ein gemeinsames technisches Automationsmodell. Die
+Einstiegspunkte und Bedienoberflächen dürfen fachlich getrennt bleiben.
+
+## Schritt 1: gemeinsames Datenmodell
+
+`custom_components/zeitplan/automation.py` definiert ein
+Home-Assistant-unabhängiges, versioniertes Automationsmodell:
+
+- stabile Automations-ID und Name
+- Typ `schedule`, `event` oder `heating`
+- ein oder mehrere Trigger mit stabilen IDs
+- optionale Bedingungen
+- eine oder mehrere Aktionen mit stabilen IDs
+- Quellmetadaten für Adapter und spätere Migration
+
+Trigger- und Aktionskonfigurationen bleiben in diesem Schritt handlerneutral.
+Die jeweiligen Provider/Handler werden in späteren PRs ergänzt.
+
+## Rückwärtskompatibilität
+
+Bestehende Zeitpläne bleiben in ihrem bisherigen Speicherformat und werden
+nicht migriert oder neu gespeichert. `schedule_to_automation()` erzeugt eine
+schreibgeschützte Sicht auf einen Legacy-Zeitplan:
+
+- Die vollständige Zeitplankonfiguration bleibt im Zeit-Trigger erhalten.
+- Die bisherige Bedingung wird unverändert übernommen.
+- Jedes bisherige Ziel wird als `legacy_schedule_target` transportiert.
+- Label-Auflösung, Dienstvalidierung, Ausführungsreihenfolge und
+  `continue_on_error` verbleiben vollständig im bisherigen Ausführungspfad.
+
+Die Adapter-ID des Zeit-Triggers und die Aktions-IDs werden deterministisch
+aus der stabilen Zeitplan-ID abgeleitet. Der Adapter verändert das Quelldictionary
+nicht.
+
+## Bewusste Grenzen dieses Schritts
+
+Dieses Modell wird in PR #1 noch nicht persistiert und ersetzt weder
+`ScheduleEngine` noch die vorhandene Ausführung in `__init__.py`. Es gibt
+keine Änderung am Storage-Key oder an der Storage-Version und keine
+automatische Datenmigration.
+
+Damit bleiben Release 0.6.2 und bestehende Installationen unverändert
+ausführbar. Die spätere Dispatcher-Umstellung erfolgt erst nach separaten
+Regressionstests in einem Folge-PR.
+
+## Geplante Folgeschritte
+
+1. Zentraler Dispatcher und Ausführungs-Kontext.
+2. Trigger-Provider für Zustandsänderungen, Sensorwerte und Anwesenheit.
+3. Gemeinsame Wiederholungs- und Abbruchsteuerung.
+4. Heizungsprofile, Sollwerte und Prioritätsauflösung.
+5. Editor und Verwaltungsoberfläche.
