@@ -638,6 +638,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return ran > 0
 
     def resolve_automation(automation_id: str):
+        native = next((item for item in data["automations"] if item.id == automation_id), None)
+        if native is not None:
+            return native
         current = next(
             (item for item in data["schedules"] if item.get("id") == automation_id),
             None,
@@ -648,6 +651,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return await async_condition_matches(hass, automation.conditions, triggered_at)
 
     async def execute_automation_actions(automation, trigger_id, triggered_at, payload):
+        if automation.source.get("kind") == "native_event":
+            creator_schedule = {"created_by": automation.source.get("created_by")}
+            ran = 0
+            for action in automation.actions:
+                abort_event = payload.get("_abort_event")
+                if abort_event is not None and abort_event.is_set():
+                    break
+                if action.type != "service":
+                    raise RuntimeError(f"Nicht unterstützter Aktionstyp: {action.type}")
+                config = action.config
+                entity_id = config["entity_id"]
+                service_data = dict(config.get("service_data", {}))
+                service_data["entity_id"] = entity_id
+                executed, denial_reason = await async_execute_as_creator(
+                    hass, creator_schedule, entity_id, config["domain"], config["service"],
+                    service_data, Context, "control",
+                )
+                if not executed:
+                    if not config.get("continue_on_error", False):
+                        raise PermissionError(denial_reason or "Aktion nicht berechtigt")
+                    continue
+                ran += 1
+            return ran > 0
         schedule_id = automation.source.get("schedule_id")
         current = next(
             (item for item in data["schedules"] if item.get("id") == schedule_id),
@@ -655,19 +681,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         if current is None:
             return False
-        return await execute_legacy_actions(current, triggered_at, payload.get('_abort_event'))
+        return await execute_legacy_actions(current, triggered_at, payload.get("_abort_event'))
 
     async def log_dispatch(automation_id, status, message, triggered_at):
         current = next(
             (item for item in data["schedules"] if item.get("id") == automation_id),
             None,
         )
-        log(
-            current or {"id": automation_id, "name": automation_id, "targets": []},
-            status,
-            message,
-            triggered_at,
-        )
+        if current is None:
+            native = next((item for item in data["automations"] if item.id == automation_id), None)
+            current = {"id": automation_id, "name": native.name if native else automation_id, "targets": []}
+        log(current, status, message, triggered_at)
         await persist()
 
     dispatcher = AutomationDispatcher(
@@ -679,6 +703,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     data["dispatcher"] = dispatcher
     entry.async_on_unload(dispatcher.stop)
+
+    from homeassistant.helpers.event import async_track_state_change_event
+
+    event_trigger_manager = EventTriggerManager(
+        get_automations=lambda: data["automations"],
+        dispatch=dispatcher.async_dispatch,
+        subscribe=lambda entity_ids, callback: async_track_state_change_event(
+            hass, entity_ids, callback
+        ),
+        get_state=hass.states.get,
+        zone_lookup=hass.states.get,
+    )
+    data["event_trigger_manager"] = event_trigger_manager
+    event_trigger_manager.start()
+    entry.async_on_unload(event_trigger_manager.stop)
 
     async def execute(schedule: dict[str, Any], due) -> None:
         """Route legacy time occurrences through the shared automation dispatcher."""
