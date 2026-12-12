@@ -66,6 +66,10 @@ Du kannst einzelne Aktionen deaktivieren. Außerdem lässt sich festlegen, ob na
 
 ## Bedingungen einfach erklärt
 
+Erweiterte Bedingungen wie Anwesenheit, Urlaubsmodus, Binärzustand, Kalender und Saison lassen sich gezielt ergänzen:
+
+![Auswahl der erweiterten Bedingungen](docs/screenshots/df65d900-e367-45a0-b388-3c0fd98749fc.jpeg)
+
 Mit Bedingungen bestimmst du, **ob ein Zeitplan zum geplanten Zeitpunkt ausgeführt werden darf**. Du kannst mehrere Bedingungen miteinander kombinieren.
 
 | Bedingung | Beispiel |
@@ -86,10 +90,6 @@ Bedingungen können mit **UND** und **ODER** verbunden und verschachtelt werden.
 Die Detailansicht eines Zeitplans zeigt die konfigurierten Bedingungen und – sofern verfügbar – die aktuelle Prüfung:
 
 ![Zeitplandetails mit Zielentitäten und aktueller Bedingungsprüfung](docs/screenshots/IMG_6763.png)
-
-Erweiterte Bedingungen wie Anwesenheit, Urlaubsmodus, Binärzustand, Kalender und Saison lassen sich gezielt ergänzen:
-
-![Auswahl der erweiterten Bedingungen](docs/screenshots/df65d900-e367-45a0-b388-3c0fd98749fc.jpeg)
 
 Beispiel: Die Außenbeleuchtung soll eingeschaltet werden, wenn es dunkel ist und mindestens eine Person zu Hause ist.
 
