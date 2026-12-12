@@ -54,9 +54,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.version }}
-          name: Zeitplan ${{ steps.meta.outputs.version }}
+          name: ZeitPlan ${{ steps.meta.outputs.version }}
           body: |
-            Release von ha-Zeitplan unter der GNU Affero General Public License v3.0 (AGPL-3.0-only).
+            Release von ZeitPlan unter der GNU Affero General Public License v3.0 (AGPL-3.0-only).
 
             Lizenztext: LICENSE
             Hinweise zu Drittanbieter-Komponenten: THIRD_PARTY_NOTICES.md
@@ -99,9 +99,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.version }}
-          name: Zeitplan ${{ steps.meta.outputs.version }}
+          name: ZeitPlan ${{ steps.meta.outputs.version }}
           body: |
-            Beta-Release von ha-Zeitplan unter der GNU Affero General Public License v3.0 (AGPL-3.0-only).
+            Beta-Release von ZeitPlan unter der GNU Affero General Public License v3.0 (AGPL-3.0-only).
 
             Lizenztext: LICENSE
             Hinweise zu Drittanbieter-Komponenten: THIRD_PARTY_NOTICES.md

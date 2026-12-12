@@ -655,3 +655,159 @@ def model_season_defaults():
         self.assertEqual(model._validate_condition({"type":"zone","entity_id":"person.a","zone_entity_id":"zone.home"}), None)
         with self.assertRaises(model.ScheduleError):
             model._validate_condition({"type":"zone","entity_id":"person.a","zone_entity_ids":[]})
+
+
+class CalendarConditionRegressionTests(unittest.TestCase):
+    """Regression coverage for calendar conditions evaluated at execution time."""
+
+    def _evaluate(self, events, evaluation_at, *, invert=False):
+        import asyncio
+        from datetime import date, datetime
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import homeassistant.util as ha_util
+
+        class CalendarServices:
+            def __init__(self, current_events):
+                self.current_events = current_events
+                self.calls = []
+
+            async def async_call(self, domain, service, data, **kwargs):
+                self.calls.append((domain, service, data, kwargs))
+                return {"calendar.family": {"events": list(self.current_events)}}
+
+        hass = FakeHass({"calendar.family": "off"})
+        hass.services = CalendarServices(events)
+        node = {
+            "type": "calendar",
+            "calendar_entity_id": "calendar.family",
+            "invert": invert,
+        }
+        fake_dt = SimpleNamespace(
+            as_local=lambda value: value,
+            parse_datetime=lambda value: datetime.fromisoformat(value) if value else None,
+            parse_date=lambda value: date.fromisoformat(value) if value else None,
+        )
+        with patch.object(ha_util, "dt", fake_dt, create=True):
+            result = asyncio.run(model.async_condition_matches(hass, node, evaluation_at))
+        return result, hass.services.calls
+
+    def _evaluate_sequence(self, event_snapshots, evaluation_at):
+        import asyncio
+        from datetime import date, datetime
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import homeassistant.util as ha_util
+
+        class CalendarServices:
+            def __init__(self, snapshots):
+                self.snapshots = iter(snapshots)
+                self.calls = []
+
+            async def async_call(self, domain, service, data, **kwargs):
+                self.calls.append((domain, service, data, kwargs))
+                events = next(self.snapshots)
+                return {"calendar.family": {"events": list(events)}}
+
+        hass = FakeHass({"calendar.family": "off"})
+        hass.services = CalendarServices(event_snapshots)
+        node = {"type": "calendar", "calendar_entity_id": "calendar.family"}
+        fake_dt = SimpleNamespace(
+            as_local=lambda value: value,
+            parse_datetime=lambda value: datetime.fromisoformat(value) if value else None,
+            parse_date=lambda value: date.fromisoformat(value) if value else None,
+        )
+
+        async def evaluate_twice():
+            first = await model.async_condition_matches(hass, node, evaluation_at)
+            second = await model.async_condition_matches(hass, node, evaluation_at)
+            return first, second
+
+        with patch.object(ha_util, "dt", fake_dt, create=True):
+            results = asyncio.run(evaluate_twice())
+        return results, hass.services.calls
+
+    def test_calendar_event_added_after_schedule_creation_is_seen_at_execution(self):
+        from datetime import datetime, timezone
+
+        target = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc)
+        results, calls = self._evaluate_sequence(
+            [
+                [],
+                [{"start": "2026-12-08T09:30:00+00:00",
+                  "end": "2026-12-08T10:30:00+00:00",
+                  "summary": "Nachträglich eingetragen"}],
+            ],
+            target,
+        )
+
+        self.assertFalse(results[0][0])
+        self.assertTrue(results[1][0])
+        self.assertEqual(len(calls), 2)
+
+    def test_deleted_calendar_event_no_longer_satisfies_condition(self):
+        from datetime import datetime, timezone
+
+        target = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc)
+        results, calls = self._evaluate_sequence(
+            [
+                [{"start": "2026-12-08T09:00:00+00:00",
+                  "end": "2026-12-08T11:00:00+00:00",
+                  "summary": "Termin"}],
+                [],
+            ],
+            target,
+        )
+
+        self.assertTrue(results[0][0])
+        self.assertFalse(results[1][0])
+        self.assertEqual(len(calls), 2)
+
+    def test_calendar_event_must_overlap_exact_execution_time(self):
+        from datetime import datetime, timezone
+
+        target = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc)
+        cases = (
+            ("starts before and ends after target", "2026-12-08T09:00:00+00:00",
+             "2026-12-08T11:00:00+00:00", True),
+            ("ends exactly at target", "2026-12-08T09:00:00+00:00",
+             "2026-12-08T10:00:00+00:00", False),
+            ("starts exactly at target", "2026-12-08T10:00:00+00:00",
+             "2026-12-08T11:00:00+00:00", True),
+            ("starts after target", "2026-12-08T10:00:01+00:00",
+             "2026-12-08T11:00:00+00:00", False),
+        )
+        for label, start, end, expected in cases:
+            with self.subTest(label=label):
+                result, _ = self._evaluate(
+                    [{"start": start, "end": end, "summary": label}], target
+                )
+                self.assertEqual(result[0], expected)
+
+    def test_all_day_calendar_event_covers_local_calendar_day(self):
+        from datetime import datetime, timezone
+
+        target = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+        result, calls = self._evaluate(
+            [{"start": "2026-12-08", "end": "2026-12-09",
+              "summary": "Ganztägiger Termin"}],
+            target,
+        )
+
+        self.assertTrue(result[0])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0:2], ("calendar", "get_events"))
+
+    def test_inverted_calendar_condition_reverses_match_result(self):
+        from datetime import datetime, timezone
+
+        target = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc)
+        event = [{"start": "2026-12-08T09:00:00+00:00",
+                  "end": "2026-12-08T11:00:00+00:00",
+                  "summary": "Termin"}]
+
+        matching_inverted, _ = self._evaluate(event, target, invert=True)
+        missing_inverted, _ = self._evaluate([], target, invert=True)
+
+        self.assertFalse(matching_inverted[0])
+        self.assertTrue(missing_inverted[0])

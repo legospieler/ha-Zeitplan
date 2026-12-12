@@ -613,5 +613,14 @@
   "access.label_grants": "Granted labels",
   "access.label_grants_help": "Only selected labels may be used as targets. Their member entities are not subject to this role's area, floor, group or entity-type restrictions.",
   "access.label_grants_count": "{count} granted labels",
-  "access.rights_management": "Rights management"
+  "access.rights_management": "Rights management",
+  "picker.category.all": "All types",
+  "picker.category.light": "Lights",
+  "picker.category.switch": "Switches",
+  "picker.category.cover": "Covers and blinds",
+  "picker.category.climate": "Climate",
+  "picker.category.fan": "Fans",
+  "picker.category.sensor": "Sensors",
+  "picker.category.media_player": "Media players",
+  "picker.category.other": "Other"
 }
