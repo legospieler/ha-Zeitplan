@@ -55,3 +55,27 @@ Regressionstests in einem Folge-PR.
 3. Gemeinsame Wiederholungs- und Abbruchsteuerung.
 4. Heizungsprofile, Sollwerte und Prioritätsauflösung.
 5. Editor und Verwaltungsoberfläche.
+
+
+## Schritt 2: zentraler Dispatcher
+
+`dispatcher.py` stellt den gemeinsamen Ausführungseinstieg bereit. Der
+Dispatcher löst vor jeder Ausführung die aktuelle Automationsdefinition neu
+auf, prüft Aktivierung und Trigger-ID, wertet die Bedingungen zum tatsächlichen
+Auslösezeitpunkt aus und übergibt anschließend an den registrierten
+Aktions-Executor.
+
+Die Ausführung wird standardmäßig global auf einen Lauf gleichzeitig begrenzt.
+Eine bereits laufende oder wartende Automation kann nicht ein zweites Mal
+parallel gestartet werden. Fehler aus dem Aktions-Executor werden an den
+aufrufenden Trigger-Provider weitergegeben. Beim Zeitplan-Provider greift
+dadurch weiterhin die vorhandene Sicherheitsabschaltung des ScheduleEngine.
+Beim Entladen der Integration wird der Dispatcher geschlossen; wartende Läufe
+starten danach nicht mehr.
+
+Die Zeitpläne aus 0.6.x werden jetzt über diesen Dispatcher geleitet. Die
+Legacy-Aktionsausführung bleibt als Adapter erhalten: Label-Auflösung,
+Entitätssperren, Benutzerberechtigungen, Service-Aufrufe, Reihenfolge und
+`continue_on_error` ändern sich nicht. Es gibt weiterhin keine
+Speichermigration und keine neuen Event- oder Heizungs-Trigger. Wiederholungs-,
+Cooldown-, Mindestlaufzeit- und Abbruchregeln bleiben Folgearbeiten.
