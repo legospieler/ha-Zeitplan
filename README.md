@@ -79,6 +79,18 @@ Mit Bedingungen bestimmst du, **ob ein Zeitplan zum geplanten Zeitpunkt ausgefü
 
 Bedingungen können mit **UND** und **ODER** verbunden und verschachtelt werden.
 
+Die Detailansicht eines Zeitplans zeigt die konfigurierten Bedingungen und – sofern verfügbar – die aktuelle Prüfung:
+
+![Zeitplandetails mit Zielentitäten und aktueller Bedingungsprüfung](docs/screenshots/IMG_6763.png)
+
+Beim Erstellen eines Zeitplans führt dich der Editor schrittweise durch Auslöser, Aktionen und Ausführungstage:
+
+![Dialog zum Erstellen eines Zeitplans](docs/screenshots/df147cd6-71bf-4b39-97c1-602c880586f3.jpeg)
+
+Erweiterte Bedingungen wie Anwesenheit, Urlaubsmodus, Binärzustand, Kalender und Saison lassen sich gezielt ergänzen:
+
+![Auswahl der erweiterten Bedingungen](docs/screenshots/df65d900-e367-45a0-b388-3c0fd98749fc.jpeg)
+
 Beispiel: Die Außenbeleuchtung soll eingeschaltet werden, wenn es dunkel ist und mindestens eine Person zu Hause ist.
 
 - Es ist nach Sonnenuntergang.
@@ -91,6 +103,12 @@ Die Bedingungen werden zum Ausführungszeitpunkt geprüft. Ist eine notwendige B
 ## Die Karten im Dashboard
 
 ha-Zeitplan stellt eigene Lovelace-Karten bereit. Du kannst die Karten einzeln zu deinen Dashboards hinzufügen.
+
+### Kalenderansicht
+
+Die Kalenderkarte zeigt deine Zeitpläne in einer übersichtlichen Kalenderansicht. Du kannst zwischen Tages-, Wochen- und Monatsansicht wechseln.
+
+![Monatsansicht des ha-Zeitplan-Kalenders](docs/screenshots/dec4361e-78a8-48fc-9858-1968ff1ba6dd.jpeg)
 
 | Karte | Wofür ist sie da? |
 |---|---|
