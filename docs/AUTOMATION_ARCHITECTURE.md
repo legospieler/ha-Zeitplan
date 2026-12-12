@@ -51,8 +51,8 @@ Regressionstests in einem Folge-PR.
 ## Geplante Folgeschritte
 
 1. Zentraler Dispatcher und Ausführungs-Kontext.
-2. Trigger-Provider für Zustandsänderungen, Sensorwerte und Anwesenheit.
-3. Gemeinsame Wiederholungs- und Abbruchsteuerung.
+2. Gemeinsame Wiederholungs- und Abbruchsteuerung.
+3. Trigger-Provider für Zustandsänderungen, Sensorwerte und Anwesenheit.
 4. Heizungsprofile, Sollwerte und Prioritätsauflösung.
 5. Editor und Verwaltungsoberfläche.
 
@@ -99,3 +99,36 @@ neue Ausführungen.
 Eine Mindestlaufzeit ist bewusst noch nicht enthalten: Sie benötigt
 zustandsbehaftete Aktionen mit definierter Aktivierungs- und Rücksetzlogik.
 Ein bloßer Timer im einmaligen Aktionslauf wäre fachlich wirkungslos.
+
+
+## Schritt 4: Ereignisauslöser
+
+`event_triggers.py` registriert Zustandsänderungen für die Entitäten aktiver
+Ereignis-Automationen. Treffer werden ausschließlich an
+`AutomationDispatcher.async_dispatch()` übergeben. Die Provider rufen keine
+Home-Assistant-Dienste auf und umgehen weder Bedingungen noch Cooldown,
+Serialisierung oder Abbruchsteuerung.
+
+Unterstützte Trigger:
+
+- `state`: exakter Zustandswechsel mit optionalem `from` und/oder `to`.
+- `numeric_state`: Überschreiten eines `above`- oder Unterschreiten eines
+  `below`-Grenzwerts. Eine optionale Hysterese definiert den Rücksetzpunkt,
+  damit Messwertschwankungen nicht wiederholt auslösen.
+- `presence`: Ankunft zu Hause, Verlassen des Zuhauses sowie Betreten oder
+  Verlassen einer ausgewählten Home-Assistant-Zone für `person`- und
+  `device_tracker`-Entitäten.
+
+Ereignis-Automationen werden ergänzend zu den Legacy-Zeitplänen im vorhandenen
+Store unter dem optionalen Schlüssel `automations` gespeichert. Der bestehende
+Storage-Key und die Storage-Version bleiben unverändert. Die Verwaltung erfolgt
+vorerst über die administrativen WebSocket-Kommandos
+`zeitplan/automation/list`, `zeitplan/automation/save` und
+`zeitplan/automation/delete`; eine Lovelace-/Editor-Oberfläche folgt separat.
+
+Die erste Aktionsausführung unterstützt Home-Assistant-Dienstaktionen mit
+einem expliziten Entitätsziel. Beim Speichern werden Dienste und Ziele geprüft;
+bei der Ausführung wird die aktuelle Steuerberechtigung des gespeicherten
+Erstellers erneut geprüft. Zusätzliche Bereichs-, Geräte- oder Etagenziele
+innerhalb der Dienstdaten sind gesperrt. Die Ausführung wird im vorhandenen
+Ausführungsprotokoll dokumentiert.
