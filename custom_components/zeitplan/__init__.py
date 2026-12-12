@@ -43,7 +43,7 @@ def _platforms_for_entry(entry: ConfigEntry) -> list:
     return platforms
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.7.0b1.js"
+CARD_RESOURCE_URL = "/zeitplan/zeitplan-card-0.7.0b2.js"
 LEGACY_CARD_RESOURCE_URLS = (
     "/zeitplan/zeitplan-card-0.6.2-beta.3.js",
     "/zeitplan/zeitplan-card-0.6.2-beta.2.js",
@@ -668,24 +668,52 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 if action.type != "service":
                     raise RuntimeError(f"Nicht unterstützter Aktionstyp: {action.type}")
                 config = action.config
-                entity_id = config["entity_id"]
-                service_data = dict(config.get("service_data", {}))
-                service_data["entity_id"] = entity_id
-                try:
-                    executed, denial_reason = await async_execute_as_creator(
-                        hass, creator_schedule, entity_id, config["domain"], config["service"],
-                        service_data, Context, "control",
-                    )
-                    if not executed:
-                        raise PermissionError(denial_reason or "Aktion nicht berechtigt")
-                    ran += 1
-                    log(audit_context, "executed", f"Ereignisaktion {index}: {entity_id}: {config['domain']}.{config['service']}", triggered_at, entity_id=entity_id)
-                    await persist()
-                except Exception as err:
-                    log(audit_context, "error", f"Ereignisaktion {index}: {entity_id}: {type(err).__name__}: {err}", triggered_at, entity_id=entity_id)
-                    await persist()
-                    if not config.get("continue_on_error", False):
-                        raise
+                target = config.get("target")
+                if target is None:
+                    # Backward compatibility for automations saved by 0.7.0b1.
+                    target = {
+                        "entity_id": config["entity_id"],
+                        "service": f"{config['domain']}.{config['service']}",
+                        "service_data": config.get("service_data", {}),
+                    }
+                label_id = target.get("label_id")
+                if label_id:
+                    _labels, entity_labels = _get_cached_label_data(hass, data["label_cache"])
+                    matching_ids = sorted(entity_id for entity_id, assigned in entity_labels.items()
+                                          if label_id in assigned and hass.states.get(entity_id) is not None)
+                    if len(matching_ids) > 500:
+                        raise RuntimeError(f"Label {label_id} überschreitet das Sicherheitslimit von 500 Entitäten")
+                    expanded_targets = [resolve_label_target_action(target, entity_id) for entity_id in matching_ids]
+                else:
+                    expanded_targets = [target]
+                for resolved in expanded_targets:
+                    if abort_event is not None and abort_event.is_set():
+                        break
+                    entity_id = resolved.get("entity_id")
+                    if resolved.get("_no_action"):
+                        log(audit_context, "skipped", f"Ereignisaktion {index}: {entity_id}: Keine Aktion für diesen Entitätstyp", triggered_at, entity_id=entity_id, label_id=label_id)
+                        continue
+                    service_name = resolved.get("service")
+                    if not isinstance(entity_id, str) or not isinstance(service_name, str) or "." not in service_name:
+                        raise RuntimeError("Aktionsziel oder Dienst ist ungültig")
+                    domain, service = service_name.split(".", 1)
+                    service_data = dict(resolved.get("service_data", {}))
+                    service_data["entity_id"] = entity_id
+                    try:
+                        executed, denial_reason = await async_execute_as_creator(
+                            hass, creator_schedule, entity_id, domain, service,
+                            service_data, Context, "control",
+                        )
+                        if not executed:
+                            raise PermissionError(denial_reason or "Aktion nicht berechtigt")
+                        ran += 1
+                        log(audit_context, "executed", f"Ereignisaktion {index}: {entity_id}: {domain}.{service}", triggered_at, entity_id=entity_id, label_id=label_id)
+                        await persist()
+                    except Exception as err:
+                        log(audit_context, "error", f"Ereignisaktion {index}: {entity_id}: {type(err).__name__}: {err}", triggered_at, entity_id=entity_id, label_id=label_id)
+                        await persist()
+                        if not config.get("continue_on_error", False):
+                            raise
             return ran > 0
         schedule_id = automation.source.get("schedule_id")
         current = next(
@@ -1565,32 +1593,76 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 if action.type != "service":
                     raise AutomationError(f"Nicht unterstützter Aktionstyp: {action.type}")
                 config = dict(action.config)
-                entity_id = config.get("entity_id")
-                if not isinstance(entity_id, str) or hass.states.get(entity_id) is None:
-                    raise AutomationError(f"Aktionsziel {entity_id!r} ist nicht vorhanden")
-                domain = config.get("domain")
-                service = config.get("service")
-                service_data = config.get("service_data", {})
-                if not isinstance(domain, str) or not domain or not isinstance(service, str) or not service:
-                    raise AutomationError("Jede Dienstaktion benötigt Domain und Dienst")
-                if not hass.services.has_service(domain, service):
-                    raise AutomationError(f"Home-Assistant-Dienst {domain}.{service} ist nicht registriert")
-                if not isinstance(service_data, dict):
-                    raise AutomationError("service_data muss ein Objekt sein")
-                if "entity_id" in service_data and service_data["entity_id"] != entity_id:
-                    raise AutomationError("service_data.entity_id muss mit dem Aktionsziel übereinstimmen")
-                if any(key in service_data for key in ("target", "area_id", "device_id", "floor_id")):
-                    raise AutomationError("Dienstaktionen dürfen keine zusätzlichen Bereichs-, Geräte- oder Etagenziele enthalten")
+                target = config.get("target")
+                if target is None:
+                    # Accept existing 0.7.0b1 action records without migration.
+                    entity_id = config.get("entity_id")
+                    domain = config.get("domain")
+                    service = config.get("service")
+                    service_data = config.get("service_data", {})
+                    if not isinstance(entity_id, str) or hass.states.get(entity_id) is None:
+                        raise AutomationError(f"Aktionsziel {entity_id!r} ist nicht vorhanden")
+                    if not isinstance(domain, str) or not domain or not isinstance(service, str) or not service:
+                        raise AutomationError("Jede Dienstaktion benötigt Domain und Dienst")
+                    if not hass.services.has_service(domain, service) or not isinstance(service_data, dict):
+                        raise AutomationError("Ungültige Dienstkonfiguration")
+                    if "entity_id" in service_data and service_data["entity_id"] != entity_id:
+                        raise AutomationError("service_data.entity_id muss mit dem Aktionsziel übereinstimmen")
+                    if any(key in service_data for key in ("target", "area_id", "device_id", "floor_id")):
+                        raise AutomationError("Dienstaktionen dürfen keine zusätzlichen Bereichs-, Geräte- oder Etagenziele enthalten")
+                    normalized_config = {"entity_id": entity_id, "domain": domain, "service": service, "service_data": service_data}
+                else:
+                    if not isinstance(target, dict):
+                        raise AutomationError("Aktionsziel muss ein Objekt sein")
+                    target = dict(target)
+                    label_id = target.get("label_id")
+                    if label_id:
+                        labels, _entity_labels = _get_cached_label_data(hass, data["label_cache"])
+                        if not isinstance(label_id, str) or label_id not in {entry["label_id"] for entry in labels}:
+                            raise AutomationError(f"Label {label_id} ist nicht vorhanden")
+                        matching_ids = [
+                            entity_id for entity_id, assigned in _entity_labels.items()
+                            if label_id in assigned and hass.states.get(entity_id) is not None
+                        ]
+                        if not matching_ids:
+                            raise AutomationError(f"Dem Label {label_id} sind keine aktiven Entitäten zugeordnet")
+                        if len(matching_ids) > 500:
+                            raise AutomationError("Ein Label darf höchstens 500 aktive Entitäten schalten")
+                        label_actions = target.get("label_actions", {})
+                        if not isinstance(label_actions, dict):
+                            raise AutomationError("Label-Aktionen müssen ein Objekt sein")
+                        for domain_name, label_action in label_actions.items():
+                            if not isinstance(label_action, dict):
+                                raise AutomationError("Ungültige Label-Aktion")
+                            if label_action.get("action") == "none":
+                                continue
+                            service_name = label_action.get("service")
+                            if not isinstance(service_name, str) or "." not in service_name:
+                                raise AutomationError(f"Ungültiger Dienst für Label-Entitätstyp {domain_name}")
+                            service_domain, service = service_name.split(".", 1)
+                            service_data = label_action.get("service_data", {})
+                            if (not service_domain or not service or not hass.services.has_service(service_domain, service)
+                                    or not isinstance(service_data, dict)
+                                    or any(key in service_data for key in ("entity_id", "target", "area_id", "device_id", "floor_id"))):
+                                raise AutomationError(f"Ungültige Dienstkonfiguration für Label-Entitätstyp {domain_name}")
+                    else:
+                        entity_id = target.get("entity_id")
+                        service_name = target.get("service")
+                        service_data = target.get("service_data", {})
+                        if not isinstance(entity_id, str) or hass.states.get(entity_id) is None:
+                            raise AutomationError(f"Aktionsziel {entity_id!r} ist nicht vorhanden")
+                        if not isinstance(service_name, str) or "." not in service_name:
+                            raise AutomationError("Jede Aktion benötigt einen gültigen Dienst")
+                        service_domain, service = service_name.split(".", 1)
+                        if (not service_domain or not service or not hass.services.has_service(service_domain, service)
+                                or not isinstance(service_data, dict)
+                                or any(key in service_data for key in ("entity_id", "target", "area_id", "device_id", "floor_id"))):
+                            raise AutomationError(f"Ungültige Dienstkonfiguration für {service_name}")
+                    normalized_config = {"target": target}
                 if "continue_on_error" in config and type(config["continue_on_error"]) is not bool:
                     raise AutomationError("continue_on_error muss ein Wahrheitswert sein")
-                normalized_actions.append({
-                    "id": action.id, "type": action.type,
-                    "config": {
-                        "entity_id": entity_id, "domain": domain, "service": service,
-                        "service_data": service_data,
-                        "continue_on_error": config.get("continue_on_error", False),
-                    },
-                })
+                normalized_config["continue_on_error"] = config.get("continue_on_error", False)
+                normalized_actions.append({"id": action.id, "type": action.type, "config": normalized_config})
             existing = next((item for item in data["automations"] if item.id == candidate.id), None)
             user = connection.user
             creator_id = (

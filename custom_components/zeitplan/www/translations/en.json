@@ -673,5 +673,9 @@
   "automation.threshold_required": "Enter a valid numeric threshold.",
   "automation.zone_required": "Enter a zone entity.",
   "automation.choose_action_entity": "Select a target entity.",
-  "automation.service_data_invalid": "Service data must be a valid JSON object."
+  "automation.service_data_invalid": "Service data must be a valid JSON object.",
+  "picker.status": "Status",
+  "picker.all_statuses": "All statuses",
+  "picker.available": "Available",
+  "picker.unavailable": "Unavailable"
 }
