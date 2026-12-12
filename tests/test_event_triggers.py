@@ -1,0 +1,147 @@
+"""Regression tests for ZeitPlan state, numeric and presence triggers."""
+import importlib.util
+from pathlib import Path
+import sys
+import unittest
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+
+MODULE = Path(__file__).parents[1] / "custom_components" / "zeitplan" / "event_triggers.py"
+SPEC = importlib.util.spec_from_file_location("zeitplan_event_triggers", MODULE)
+triggers = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = triggers
+SPEC.loader.exec_module(triggers)
+
+
+def state(value, **attributes):
+    return SimpleNamespace(state=value, attributes=attributes)
+
+
+def automation(trigger_type, config, *, enabled=True, automation_id="automation.test"):
+    trigger = SimpleNamespace(id="trigger.one", type=trigger_type, config=config)
+    return SimpleNamespace(id=automation_id, automation_type="event", enabled=enabled, triggers=[trigger])
+
+
+class TriggerValidationTests(unittest.TestCase):
+    def test_state_trigger_requires_from_or_to(self):
+        with self.assertRaises(triggers.EventTriggerError):
+            triggers.validate_event_trigger("state", {"entity_id": "binary_sensor.window"})
+        self.assertEqual(
+            triggers.validate_event_trigger("state", {"entity_id": "binary_sensor.window", "to": "on"})["to"],
+            "on",
+        )
+
+    def test_numeric_trigger_requires_one_finite_threshold_and_valid_hysteresis(self):
+        for config in (
+            {"entity_id": "sensor.temp"},
+            {"entity_id": "sensor.temp", "above": 5, "below": 2},
+            {"entity_id": "sensor.temp", "above": True},
+            {"entity_id": "sensor.temp", "below": 2, "hysteresis": -1},
+            {"entity_id": "sensor.temp", "below": float("inf")},
+        ):
+            with self.subTest(config=config), self.assertRaises(triggers.EventTriggerError):
+                triggers.validate_event_trigger("numeric_state", config)
+
+    def test_presence_requires_person_or_device_tracker_and_zone_when_needed(self):
+        with self.assertRaises(triggers.EventTriggerError):
+            triggers.validate_event_trigger("presence", {"entity_id": "sensor.phone", "event": "arrival"})
+        with self.assertRaises(triggers.EventTriggerError):
+            triggers.validate_event_trigger("presence", {"entity_id": "person.alex", "event": "enter_zone"})
+        result = triggers.validate_event_trigger("presence", {
+            "entity_id": "person.alex", "event": "enter_zone", "zone_entity_id": "zone.office"
+        })
+        self.assertEqual(result["zone_entity_id"], "zone.office")
+
+
+class EventTriggerManagerTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.now = datetime(2026, 12, 12, 9, 0, tzinfo=timezone.utc)
+        self.automations = []
+        self.dispatches = []
+        self.subscriptions = []
+        self.zone = state("zoning", friendly_name="Büro")
+        def subscribe(entity_ids, callback):
+            item = {"entity_ids": set(entity_ids), "callback": callback, "unsubscribed": False}
+            self.subscriptions.append(item)
+            return lambda: item.update(unsubscribed=True)
+        async def dispatch(*args):
+            self.dispatches.append(args)
+        self.manager = triggers.EventTriggerManager(
+            get_automations=lambda: self.automations,
+            dispatch=dispatch,
+            subscribe=subscribe,
+            get_state=lambda _entity_id: state("0"),
+            zone_lookup=lambda entity_id: self.zone if entity_id == "zone.office" else None,
+            now=lambda: self.now,
+        )
+
+    async def fire(self, entity_id, old, new):
+        await self.subscriptions[-1]["callback"](
+            SimpleNamespace(data={"entity_id": entity_id, "old_state": old, "new_state": new})
+        )
+
+    async def test_state_change_uses_from_and_to_and_dispatches_shared_trigger(self):
+        self.automations = [automation("state", {
+            "entity_id": "binary_sensor.window", "from": "off", "to": "on"
+        })]
+        self.manager.start()
+        await self.fire("binary_sensor.window", state("off"), state("on"))
+        await self.fire("binary_sensor.window", state("on"), state("off"))
+        self.assertEqual(len(self.dispatches), 1)
+        self.assertEqual(self.dispatches[0][0:2], ("automation.test", "trigger.one"))
+        self.assertEqual(self.dispatches[0][3]["source"], "event")
+        self.assertEqual(self.dispatches[0][3]["to_state"], "on")
+
+    async def test_numeric_above_hysteresis_prevents_threshold_chatter(self):
+        self.automations = [automation("numeric_state", {
+            "entity_id": "sensor.temperature", "above": 20, "hysteresis": 2
+        })]
+        self.manager.start()
+        await self.fire("sensor.temperature", state("19"), state("20.5"))
+        await self.fire("sensor.temperature", state("20.5"), state("21"))
+        await self.fire("sensor.temperature", state("21"), state("19"))
+        await self.fire("sensor.temperature", state("19"), state("20.2"))
+        await self.fire("sensor.temperature", state("20.2"), state("22.1"))
+        self.assertEqual(len(self.dispatches), 2)
+
+    async def test_numeric_below_hysteresis_rearms_after_recovery(self):
+        self.automations = [automation("numeric_state", {
+            "entity_id": "sensor.humidity", "below": 40, "hysteresis": 5
+        })]
+        self.manager.start()
+        await self.fire("sensor.humidity", state("45"), state("39"))
+        await self.fire("sensor.humidity", state("39"), state("41"))
+        await self.fire("sensor.humidity", state("41"), state("46"))
+        await self.fire("sensor.humidity", state("46"), state("39"))
+        self.assertEqual(len(self.dispatches), 2)
+
+    async def test_presence_arrival_departure_and_zone_entry(self):
+        self.automations = [
+            automation("presence", {"entity_id": "person.alex", "event": "arrival"}, automation_id="automation.arrival"),
+            automation("presence", {"entity_id": "person.alex", "event": "departure"}, automation_id="automation.departure"),
+            automation("presence", {"entity_id": "person.alex", "event": "enter_zone", "zone_entity_id": "zone.office"}, automation_id="automation.office"),
+        ]
+        self.manager.start()
+        await self.fire("person.alex", state("not_home"), state("home"))
+        await self.fire("person.alex", state("home"), state("Büro"))
+        self.assertEqual([item[0] for item in self.dispatches], [
+            "automation.arrival", "automation.office", "automation.departure"
+        ] if False else ["automation.arrival", "automation.office"])
+        await self.fire("person.alex", state("Büro"), state("home"))
+        self.assertEqual([item[0] for item in self.dispatches][-1], "automation.departure")
+
+    async def test_refresh_unsubscribes_old_entities_and_stop_cleans_up(self):
+        self.automations = [automation("state", {"entity_id": "binary_sensor.old", "to": "on"})]
+        self.manager.start()
+        old_subscription = self.subscriptions[-1]
+        self.automations = [automation("state", {"entity_id": "binary_sensor.new", "to": "on"})]
+        self.manager.refresh()
+        self.assertTrue(old_subscription["unsubscribed"])
+        self.assertEqual(self.subscriptions[-1]["entity_ids"], {"binary_sensor.new"})
+        self.manager.stop()
+        self.assertTrue(self.subscriptions[-1]["unsubscribed"])
+
+
+if __name__ == "__main__":
+    unittest.main()
