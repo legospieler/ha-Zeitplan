@@ -1670,17 +1670,6 @@ class ZeitplanCardEditor extends HTMLElement {
 }
 if(!customElements.get('zeitplan-card-editor'))customElements.define('zeitplan-card-editor',ZeitplanCardEditor);
 
-window.customCards=window.customCards||[];
-window.customCards.push({type:'zeitplan-calendar-card',name:'Zeitplan – Kalender',description:'Hauptkarte: zentrale Kalenderansicht zum Anzeigen, Erstellen und Verwalten deiner Zeitpläne.'});
-window.customCards.push({type:'zeitplan-entities-card',name:'Zeitplan – Übersicht – Verwendete Zielentitäten',description:'Übersicht: zeigt verwendete Zielentitäten und die zugehörigen Serien mit Wiederholungen und Bedingungen.'});
-window.customCards.push({type:'zeitplan-schedules-card',name:'Zeitplan – Übersicht – Alle Zeitpläne',description:'Übersicht: zeigt alle Zeitpläne mit Details und ermöglicht Filtern, Erstellen und Bearbeiten.'});
-window.customCards.push({type:'zeitplan-history-card',name:'Zeitplan – Übersicht – Ausführungsprotokoll',description:'Übersicht: dokumentiert vergangene Ausführungen, Ergebnisse und Status.'});
-window.customCards.push({type:'zeitplan-season-card',name:'Zeitplan – Verwaltung – Saisonale Tage',description:'Verwaltung: konfiguriert Kalenderquellen und pflegt saisonale sowie eigene Kalendertage.'});
-
-window.customCards.push({type:'zeitplan-roles-card',name:'Zeitplan – Verwaltung – Rollen und Benutzer',description:'Verwaltung: ordnet Benutzerrollen zu und verwaltet die dazugehörigen Berechtigungen.'});
-window.customCards.push({type:'zeitplan-groups-card',name:'Zeitplan – Verwaltung – Gruppen',description:'Verwaltung: erstellt Gruppen und ordnet Home-Assistant-Entitäten zu.'});
-
-
 class ZeitplanAutomationsCard extends ZeitplanCard {
   static getConfigElement() { return document.createElement('zeitplan-card-editor'); }
   static getStubConfig() { return {title:'Automationen'}; }
@@ -1747,6 +1736,18 @@ class ZeitplanAutomationsCard extends ZeitplanCard {
   }
   async refreshAll(){await refreshAllZeitplanCards();await this.refresh();}
 }
+if(!customElements.get('zeitplan-automations-card'))customElements.define('zeitplan-automations-card',ZeitplanAutomationsCard);
+window.customCards=window.customCards||[];
+window.customCards.push({type:'zeitplan-calendar-card',name:'Zeitplan – Kalender',description:'Hauptkarte: zentrale Kalenderansicht zum Anzeigen, Erstellen und Verwalten deiner Zeitpläne.'});
+window.customCards.push({type:'zeitplan-entities-card',name:'Zeitplan – Übersicht – Verwendete Zielentitäten',description:'Übersicht: zeigt verwendete Zielentitäten und die zugehörigen Serien mit Wiederholungen und Bedingungen.'});
+window.customCards.push({type:'zeitplan-schedules-card',name:'Zeitplan – Übersicht – Alle Zeitpläne',description:'Übersicht: zeigt alle Zeitpläne mit Details und ermöglicht Filtern, Erstellen und Bearbeiten.'});
+window.customCards.push({type:'zeitplan-history-card',name:'Zeitplan – Übersicht – Ausführungsprotokoll',description:'Übersicht: dokumentiert vergangene Ausführungen, Ergebnisse und Status.'});
+window.customCards.push({type:'zeitplan-season-card',name:'Zeitplan – Verwaltung – Saisonale Tage',description:'Verwaltung: konfiguriert Kalenderquellen und pflegt saisonale sowie eigene Kalendertage.'});
+
+window.customCards.push({type:'zeitplan-roles-card',name:'Zeitplan – Verwaltung – Rollen und Benutzer',description:'Verwaltung: ordnet Benutzerrollen zu und verwaltet die dazugehörigen Berechtigungen.'});
+window.customCards.push({type:'zeitplan-groups-card',name:'Zeitplan – Verwaltung – Gruppen',description:'Verwaltung: erstellt Gruppen und ordnet Home-Assistant-Entitäten zu.'});
+
+
 if(!customElements.get('zeitplan-automations-card'))customElements.define('zeitplan-automations-card',ZeitplanAutomationsCard);
 window.customCards=window.customCards||[];
 window.customCards.push({type:'zeitplan-automations-card',name:'ZeitPlan – Automationen',description:'Gemeinsame Verwaltung zeitgesteuerter und ereignisbasierter Automationen mit Editor.'});
