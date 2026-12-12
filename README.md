@@ -44,7 +44,7 @@ Beginne am besten mit einer unkritischen Lampe und einer einfachen Uhrzeit. Wenn
 
 ### Einmalige Termine und Serien
 
-Ein Zeitplan kann einmalig oder wiederkehrend ausgeführt werden. Bei einer Serie legst du fest, an welchen Wochentagen und in welchem Abstand sie stattfinden soll. Du kannst außerdem einen Gültigkeitszeitraum mit Start- und Enddatum festlegen.
+Ein Zeitplan kann einmalig, wöchentlich oder jährlich wiederkehren. Bei einer Serie legst du fest, an welchen Wochentagen und in welchem Abstand sie stattfinden soll. Für jährliche Termine kannst du ein festes Datum oder einen saisonalen Kalendertag verwenden. Du kannst außerdem einen Gültigkeitszeitraum mit Start- und Enddatum festlegen.
 
 Einzelne Termine einer Serie lassen sich aussetzen und später mit **Wieder aktivieren** wieder in die Serie aufnehmen. Die übrigen Termine bleiben davon unberührt.
 
@@ -108,7 +108,7 @@ Die Karten verwenden die Farben und Gestaltungsvorgaben des aktiven Home-Assista
 
 Zusätzlich zur Lovelace-Karte kann ha-Zeitplan eine native, schreibgeschützte Kalender-Entität bereitstellen: `calendar.ha_zeitplan`.
 
-Damit kannst du deine Zeitplan-Termine auch in Home-Assistant-Ansichten verwenden, die Kalender-Entitäten unterstützen. Die Termine lassen sich dort ansehen, aber nicht bearbeiten. Änderungen nimmst du weiterhin in ha-Zeitplan vor.
+Damit kannst du deine Zeitplan-Termine auch in Home-Assistant-Ansichten verwenden, die Kalender-Entitäten unterstützen. Die Termine lassen sich dort ansehen, aber nicht bearbeiten. Änderungen nimmst du weiterhin in ha-Zeitplan vor. Einen öffentlich erreichbaren iCal- oder ICS-Feed stellt ha-Zeitplan nicht bereit.
 
 In den Integrationseinstellungen kannst du die Kalender-Entität ein- oder ausschalten. Dort kannst du auch für jede Bedingungsart festlegen, wie Termine angezeigt werden, wenn die Bedingung aktuell nicht erfüllt ist:
 
@@ -165,7 +165,7 @@ Im Ausführungsprotokoll kannst du nachvollziehen, ob eine Aktion erfolgreich wa
 
 Wenn im zentralen Ausführungspfad wiederholt unerwartete Fehler auftreten, kann ha-Zeitplan die Ausführung vorsorglich anhalten. Der Status wird als **Ausführung angehalten** angezeigt. Prüfe in diesem Fall zuerst das Protokoll und die Ursache. Ein Administrator kann die Ausführung anschließend manuell wieder aktivieren.
 
-Während Home Assistant ausgeschaltet oder neu gestartet wird, verpasste Termine werden nicht nachträglich ausgeführt.
+Termine, die während eines Home-Assistant-Ausfalls oder Neustarts verpasst werden, werden nicht nachträglich ausgeführt.
 
 ## Häufige Fragen
 
