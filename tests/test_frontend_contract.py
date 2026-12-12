@@ -461,7 +461,7 @@ class FrontendContractTests(unittest.TestCase):
             "event-filter-status", "event-filter-type-entity", "event-filter-area",
             "event-filter-floor", "event-filter-group", "event-filter-label",
             "event-selection-mode", "selection_simple", "selection_advanced",
-            "entity_ids:entities", "zone_entity_ids:zones",
+            "entity_ids:entities", "cfg.zone_entity_ids=zones",
         ):
             self.assertIn(token, self.source)
         self.assertIn("this.data?.entity_groups?.[id]", self.source)
