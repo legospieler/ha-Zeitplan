@@ -45,7 +45,7 @@ class DispatcherTests(unittest.IsolatedAsyncioTestCase):
         async def evaluate(automation, triggered_at):
             self.condition_results.append((automation.id, triggered_at))
             if self.during_condition is not None:
-                self.during_condition()
+                await self.during_condition()
             return True, ""
 
         async def execute(automation, trigger_id, triggered_at, payload):
@@ -112,9 +112,19 @@ class DispatcherTests(unittest.IsolatedAsyncioTestCase):
             name="Edited automation",
             actions=[SimpleNamespace(id="replacement:action", config={"target": "new"})],
         )
-        self.during_condition = lambda: self.definitions.__setitem__("automation.one", updated)
+        condition_started = asyncio.Event()
+        continue_condition = asyncio.Event()
 
-        result = await self.dispatch()
+        async def pause_condition():
+            condition_started.set()
+            await continue_condition.wait()
+
+        self.during_condition = pause_condition
+        dispatch_task = asyncio.create_task(self.dispatch())
+        await condition_started.wait()
+        self.definitions["automation.one"] = updated
+        continue_condition.set()
+        result = await dispatch_task
 
         self.assertEqual(result.status, "skipped")
         self.assertEqual(self.action_calls, [])
@@ -124,9 +134,19 @@ class DispatcherTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNot(self.definitions["automation.one"], original)
 
     async def test_deletion_during_condition_check_aborts_actions(self):
-        self.during_condition = lambda: self.definitions.pop("automation.one")
+        condition_started = asyncio.Event()
+        continue_condition = asyncio.Event()
 
-        result = await self.dispatch()
+        async def pause_condition():
+            condition_started.set()
+            await continue_condition.wait()
+
+        self.during_condition = pause_condition
+        dispatch_task = asyncio.create_task(self.dispatch())
+        await condition_started.wait()
+        self.definitions.pop("automation.one")
+        continue_condition.set()
+        result = await dispatch_task
 
         self.assertEqual(result.status, "skipped")
         self.assertEqual(self.action_calls, [])
