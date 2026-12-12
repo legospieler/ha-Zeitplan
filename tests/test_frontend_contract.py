@@ -456,6 +456,24 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn("label:localized&&localized!==key?localized", editor)
 
 
+    def test_entity_picker_filters_are_collapsed_and_trigger_selection_is_searchable(self):
+        picker = self.source.split("openTargetPicker(row)", 1)[1].split(
+            "targetEditor(t)", 1
+        )[0]
+        self.assertIn('<details class="advanced-conditions entity-picker-filters">', picker)
+        self.assertIn("this.t('filter.title')", picker)
+        for token in ("picker-floor", "picker-area", "picker-category", "picker-status", "picker-group", "picker-label"):
+            self.assertIn(token, picker)
+
+        automation = self.source.split("openEventEditor(item=null)", 1)[1]
+        self.assertIn('id="event-trigger-filters"', automation)
+        self.assertIn('id="event-entity-search"', automation)
+        self.assertIn("this.t('picker.search')", automation)
+        self.assertIn('id="event-advanced-selection"', automation)
+        self.assertIn("entitySelect.size=modeSelect.value==='advanced'?7:5", automation)
+        self.assertIn("dialog.querySelector('#event-entity-search').oninput=filterEntities", automation)
+        self.assertIn("item.name+' '+item.id", automation)
+
     def test_event_automation_editor_exposes_shared_filters_and_simple_advanced_presence(self):
         for token in (
             "event-filter-status", "event-filter-type-entity", "event-filter-area",
