@@ -2,11 +2,13 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import sys
 
 
 MODULE_PATH = Path(__file__).parents[1] / "custom_components" / "zeitplan" / "automation.py"
 SPEC = importlib.util.spec_from_file_location("zeitplan_automation_model", MODULE_PATH)
 automation = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = automation
 SPEC.loader.exec_module(automation)
 
 
