@@ -673,5 +673,9 @@
   "automation.threshold_required": "Bitte einen gültigen numerischen Grenzwert angeben.",
   "automation.zone_required": "Bitte eine Zonen-Entität angeben.",
   "automation.choose_action_entity": "Bitte eine Zielentität auswählen.",
-  "automation.service_data_invalid": "Die Dienstparameter müssen ein gültiges JSON-Objekt sein."
+  "automation.service_data_invalid": "Die Dienstparameter müssen ein gültiges JSON-Objekt sein.",
+  "picker.status": "Status",
+  "picker.all_statuses": "Alle Status",
+  "picker.available": "Verfügbar",
+  "picker.unavailable": "Nicht verfügbar"
 }
