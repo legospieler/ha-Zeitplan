@@ -155,7 +155,7 @@ class EventTriggerManager:
         self._zone_lookup = zone_lookup
         self._now = now or (lambda: datetime.now(timezone.utc))
         self._unsubscribe: Callable[[], None] | None = None
-        self._triggers: dict[str, list[tuple[Any, dict[str, Any]]]] = {}
+        self._triggers: dict[str, list[tuple[Any, str, str, dict[str, Any]]]] = {}
         self._numeric: dict[tuple[str, str], _NumericState] = {}
 
     def start(self) -> None:
@@ -181,7 +181,7 @@ class EventTriggerManager:
                 except EventTriggerError:
                     continue
                 entity_id = config["entity_id"]
-                self._triggers.setdefault(entity_id, []).append((automation, trigger))
+                self._triggers.setdefault(entity_id, []).append((automation, trigger.id, trigger_type, config))
                 entity_ids.add(entity_id)
                 if trigger_type == "numeric_state":
                     current = _numeric_state(self._get_state(entity_id))
@@ -202,9 +202,7 @@ class EventTriggerManager:
         new_state = event_data.get("new_state")
         if not isinstance(entity_id, str) or new_state is None:
             return
-        for automation, trigger in tuple(self._triggers.get(entity_id, ())):
-            config = trigger.config
-            trigger_type = trigger.type
+        for automation, trigger_id, trigger_type, config in tuple(self._triggers.get(entity_id, ())):
             matched = False
             if trigger_type == "state":
                 matched = matches_state_trigger(config, old_state, new_state)
@@ -215,7 +213,7 @@ class EventTriggerManager:
                 except EventTriggerError:
                     matched = False
             elif trigger_type == "numeric_state":
-                key = (automation.id, trigger.id)
+                key = (automation.id, trigger_id)
                 runtime = self._numeric.get(key)
                 if runtime is None:
                     continue
@@ -239,7 +237,7 @@ class EventTriggerManager:
             if matched:
                 await self._dispatch(
                     automation.id,
-                    trigger.id,
+                    trigger_id,
                     self._now(),
                     {"source": "event", "entity_id": entity_id, "trigger_type": trigger_type,
                      "from_state": _state_value(old_state), "to_state": _state_value(new_state)},
