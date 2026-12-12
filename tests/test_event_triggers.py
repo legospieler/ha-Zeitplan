@@ -58,6 +58,7 @@ class EventTriggerManagerTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.now = datetime(2026, 12, 12, 9, 0, tzinfo=timezone.utc)
         self.automations = []
+        self.current_states = {}
         self.dispatches = []
         self.subscriptions = []
         self.zone = state("zoning", friendly_name="Büro")
@@ -71,7 +72,7 @@ class EventTriggerManagerTests(unittest.IsolatedAsyncioTestCase):
             get_automations=lambda: self.automations,
             dispatch=dispatch,
             subscribe=subscribe,
-            get_state=lambda _entity_id: state("0"),
+            get_state=lambda entity_id: self.current_states.get(entity_id),
             zone_lookup=lambda entity_id: self.zone if entity_id == "zone.office" else None,
             now=lambda: self.now,
         )
@@ -94,6 +95,7 @@ class EventTriggerManagerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.dispatches[0][3]["to_state"], "on")
 
     async def test_numeric_above_hysteresis_prevents_threshold_chatter(self):
+        self.current_states["sensor.temperature"] = state("19")
         self.automations = [automation("numeric_state", {
             "entity_id": "sensor.temperature", "above": 20, "hysteresis": 2
         })]
@@ -106,6 +108,7 @@ class EventTriggerManagerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.dispatches), 2)
 
     async def test_numeric_below_hysteresis_rearms_after_recovery(self):
+        self.current_states["sensor.humidity"] = state("45")
         self.automations = [automation("numeric_state", {
             "entity_id": "sensor.humidity", "below": 40, "hysteresis": 5
         })]
@@ -126,10 +129,10 @@ class EventTriggerManagerTests(unittest.IsolatedAsyncioTestCase):
         await self.fire("person.alex", state("not_home"), state("home"))
         await self.fire("person.alex", state("home"), state("Büro"))
         self.assertEqual([item[0] for item in self.dispatches], [
-            "automation.arrival", "automation.office", "automation.departure"
-        ] if False else ["automation.arrival", "automation.office"])
+            "automation.arrival", "automation.departure", "automation.office"
+        ])
         await self.fire("person.alex", state("Büro"), state("home"))
-        self.assertEqual([item[0] for item in self.dispatches][-1], "automation.departure")
+        self.assertEqual([item[0] for item in self.dispatches][-1], "automation.arrival")
 
     async def test_refresh_unsubscribes_old_entities_and_stop_cleans_up(self):
         self.automations = [automation("state", {"entity_id": "binary_sensor.old", "to": "on"})]
