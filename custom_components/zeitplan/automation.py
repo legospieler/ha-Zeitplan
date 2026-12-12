@@ -78,10 +78,11 @@ class AutomationDefinition:
     conditions: dict[str, Any] | None
     actions: tuple[AutomationAction, ...]
     source: dict[str, Any] = field(default_factory=dict)
+    execution: dict[str, Any] = field(default_factory=dict)
     schema_version: int = AUTOMATION_SCHEMA_VERSION
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "schema_version": self.schema_version,
             "id": self.id,
             "name": self.name,
@@ -92,6 +93,9 @@ class AutomationDefinition:
             "actions": [item.to_dict() for item in self.actions],
             "source": deepcopy(self.source),
         }
+        if self.execution:
+            result["execution"] = deepcopy(self.execution)
+        return result
 
 
 def validate_automation(data: dict[str, Any]) -> AutomationDefinition:
@@ -157,6 +161,14 @@ def validate_automation(data: dict[str, Any]) -> AutomationDefinition:
     if not isinstance(source, dict) or not _is_json_value(source):
         raise AutomationError("Automation source metadata must be JSON-compatible")
 
+    execution = data.get('execution', {})
+    if not isinstance(execution, dict) or not _is_json_value(execution):
+        raise AutomationError('Execution policy must be a JSON-compatible object')
+    cooldown = execution.get('cooldown_seconds', 0)
+    if type(cooldown) not in (int, float) or not 0 <= cooldown <= 86400:
+        raise AutomationError('Cooldown must be between 0 and 86400 seconds')
+    execution = {'cooldown_seconds': float(cooldown)} if 'cooldown_seconds' in execution else {}
+
     return AutomationDefinition(
         id=automation_id,
         name=name,
@@ -166,6 +178,7 @@ def validate_automation(data: dict[str, Any]) -> AutomationDefinition:
         conditions=deepcopy(conditions),
         actions=tuple(actions),
         source=deepcopy(source),
+        execution=execution,
         schema_version=version,
     )
 
@@ -211,6 +224,7 @@ def schedule_to_automation(schedule: dict[str, Any]) -> AutomationDefinition:
         "conditions": deepcopy(schedule.get("condition")),
         "actions": [item.to_dict() for item in actions],
         "source": {"kind": "legacy_schedule", "schedule_id": schedule_id},
+        "execution": deepcopy(schedule.get("execution", {})),
     })
 
 
