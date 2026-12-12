@@ -514,7 +514,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         data["history"].append(entry)
         data["history"] = prune_history_entries(data["history"], data["history_retention_days"])
 
-    async def execute_legacy_actions(schedule: dict[str, Any], due) -> bool:
+    async def execute_legacy_actions(schedule: dict[str, Any], due, abort_event=None) -> bool:
         """Run legacy targets after the shared dispatcher approved the automation."""
         current = next((item for item in data["schedules"] if item.get("id") == schedule.get("id")), None)
         if current is None:
@@ -552,6 +552,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         ran = 0
         for index, target in enumerate(expanded_targets, start=1):
+            if abort_event is not None and abort_event.is_set():
+                for remaining in expanded_targets[index - 1:]:
+                    remaining_id = remaining.get('entity_id')
+                    log(schedule, 'aborted', f'{remaining_id}: Ausführung kontrolliert abgebrochen', due, entity_id=remaining_id, label_id=remaining.get('label_id'))
+                break
             latest = next((item for item in data["schedules"] if item.get("id") == schedule.get("id")), None)
             if latest is None or latest is not schedule or not latest.get("enabled", True):
                 for remaining in expanded_targets[index - 1:]:
@@ -636,7 +641,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         if current is None:
             return False
-        return await execute_legacy_actions(current, triggered_at)
+        return await execute_legacy_actions(current, triggered_at, payload.get('_abort_event'))
 
     async def log_dispatch(automation_id, status, message, triggered_at):
         current = next(
