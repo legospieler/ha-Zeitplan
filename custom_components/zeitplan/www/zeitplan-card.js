@@ -1149,10 +1149,11 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
     const dialog=this.querySelector('#entityPicker');
     const current=row.dataset.entity||'';
     const categories=[['*',this.t('picker.category.all'),[]],['light',this.t('picker.category.light'),['light']],['switch',this.t('picker.category.switch'),['switch','input_boolean']],['cover',this.t('picker.category.cover'),['cover']],['climate',this.t('picker.category.climate'),['climate']],['fan',this.t('picker.category.fan'),['fan']],['sensor',this.t('picker.category.sensor'),['sensor','binary_sensor']],['media_player',this.t('picker.category.media_player'),['media_player']],['other',this.t('picker.category.other'),[]]];
-     dialog.innerHTML='<div class="editor-title"><div><h3>'+this.t('picker.title')+'</h3><p class="muted-note">'+this.t('picker.description')+'</p></div><button id="entity-pick-close" type="button">✕</button></div><div class="grid"><div><label>'+this.t('access.floor')+'</label><select id="picker-floor"><option value="">'+this.t('picker.all_floors')+'</option><option value="__none__">'+this.t('picker.no_floor')+'</option>'+((this.data?.floors)||[]).map(floor=>'<option value="'+esc(floor.floor_id)+'">'+esc(floor.name)+'</option>').join('')+'</select></div><div><label>'+this.t('access.area')+'</label><select id="picker-area"><option value="">'+this.t('picker.all_areas')+'</option><option value="__none__">'+this.t('picker.no_area')+'</option>'+((this.data?.areas)||[]).map(area=>'<option value="'+esc(area.area_id)+'">'+esc(area.name)+'</option>').join('')+'</select></div><div><label>'+this.t('picker.entity_type')+'</label><select id="picker-category">'+categories.map(item=>'<option value="'+item[0]+'">'+item[1]+'</option>').join('')+'</select></div><div><label>'+this.t('picker.group')+'</label><select id="picker-group"><option value="">'+this.t('picker.all_groups')+'</option><option value="__none__">'+this.t('filter.no_group')+'</option>'+((this.data?.groups)||[]).map(group=>'<option value="'+esc(group.id)+'">'+esc(group.name)+'</option>').join('')+'</select></div><div><label>'+this.t('filter.label')+'</label><select id="picker-label"><option value="">'+this.t('filter.all_labels')+'</option><option value="__none__">'+this.t('filter.no_label')+'</option>'+((this.data?.labels)||[]).map(item=>'<option value="'+esc(item.label_id)+'">'+esc(item.name)+'</option>').join('')+'</select></div></div><label>'+this.t('picker.target')+'</label><ha-entity-picker id="picker-native-entity" placeholder="'+this.t('editor.search_entity')+'" show-entity-id></ha-entity-picker><div class="actions editor-actions"><button id="picker-confirm" type="button">'+this.t('editor.select')+'</button></div>';
+     dialog.innerHTML='<div class="editor-title"><div><h3>'+this.t('picker.title')+'</h3><p class="muted-note">'+this.t('picker.description')+'</p></div><button id="entity-pick-close" type="button">✕</button></div><div class="grid"><div><label>'+this.t('access.floor')+'</label><select id="picker-floor"><option value="">'+this.t('picker.all_floors')+'</option><option value="__none__">'+this.t('picker.no_floor')+'</option>'+((this.data?.floors)||[]).map(floor=>'<option value="'+esc(floor.floor_id)+'">'+esc(floor.name)+'</option>').join('')+'</select></div><div><label>'+this.t('access.area')+'</label><select id="picker-area"><option value="">'+this.t('picker.all_areas')+'</option><option value="__none__">'+this.t('picker.no_area')+'</option>'+((this.data?.areas)||[]).map(area=>'<option value="'+esc(area.area_id)+'">'+esc(area.name)+'</option>').join('')+'</select></div><div><label>'+this.t('picker.entity_type')+'</label><select id="picker-category">'+categories.map(item=>'<option value="'+item[0]+'">'+item[1]+'</option>').join('')+'</select></div><div><label>'+this.t('picker.status')+'</label><select id="picker-status"><option value="">'+this.t('picker.all_statuses')+'</option><option value="available">'+this.t('picker.available')+'</option><option value="unavailable">'+this.t('picker.unavailable')+'</option></select></div><div><label>'+this.t('picker.group')+'</label><select id="picker-group"><option value="">'+this.t('picker.all_groups')+'</option><option value="__none__">'+this.t('filter.no_group')+'</option>'+((this.data?.groups)||[]).map(group=>'<option value="'+esc(group.id)+'">'+esc(group.name)+'</option>').join('')+'</select></div><div><label>'+this.t('filter.label')+'</label><select id="picker-label"><option value="">'+this.t('filter.all_labels')+'</option><option value="__none__">'+this.t('filter.no_label')+'</option>'+((this.data?.labels)||[]).map(item=>'<option value="'+esc(item.label_id)+'">'+esc(item.name)+'</option>').join('')+'</select></div></div><label>'+this.t('picker.target')+'</label><ha-entity-picker id="picker-native-entity" placeholder="'+this.t('editor.search_entity')+'" show-entity-id></ha-entity-picker><div class="actions editor-actions"><button id="picker-confirm" type="button">'+this.t('editor.select')+'</button></div>';
     const floor=dialog.querySelector('#picker-floor');
     const area=dialog.querySelector('#picker-area');
     const category=dialog.querySelector('#picker-category');
+    const status=dialog.querySelector('#picker-status');
     const group=dialog.querySelector('#picker-group');
     const label=dialog.querySelector('#picker-label');
     const picker=dialog.querySelector('#picker-native-entity');
@@ -1164,6 +1165,7 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
       const floorId=floor.value||'';
       const groupId=group.value||'';
       const labelId=label.value||'';
+      const statusValue=status.value||'';
       const entityLabels=this.data?.entity_labels||{};
       const labelMatches=id=>!labelId||(labelId==='__none__'?(entityLabels[id]||[]).length===0:(entityLabels[id]||[]).includes(labelId));
       const predefined=this.data?.predefined_entities||[];
@@ -1178,6 +1180,9 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
       picker.entityFilter=(state)=>{
         if(!state?.entity_id)return false;
         const id=state.entity_id;
+        const unavailable=['unknown','unavailable','none',''];
+        if(statusValue==='available'&&unavailable.includes(String(state.state||'')))return false;
+        if(statusValue==='unavailable'&&!unavailable.includes(String(state.state||'')))return false;
         if(['person','device_tracker','zone','sun','persistent_notification'].includes(id.split('.')[0]))return false;
         if(!allowed.includes(id)||!selectable.includes(id))return false;
         if(areaId==='__none__'&&(this.data?.entity_areas||{})[id])return false;
@@ -1193,6 +1198,7 @@ d.querySelector('#addTarget').onclick=()=>{d.querySelector('#targets').insertAdj
     floor.addEventListener('change',applyFilters);
     area.addEventListener('change',applyFilters);
     category.addEventListener('change',applyFilters);
+    status.addEventListener('change',applyFilters);
     group.addEventListener('change',applyFilters);
     label.addEventListener('change',applyFilters);
     dialog.querySelector('#entity-pick-close').onclick=()=>dialog.close();
