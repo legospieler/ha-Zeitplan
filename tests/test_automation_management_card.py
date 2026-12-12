@@ -42,12 +42,25 @@ class AutomationManagementCardTests(unittest.TestCase):
         section = self.source.split("class ZeitPlanAutomationsCard", 1)[1] if "class ZeitPlanAutomationsCard" in self.source else self.source.split("class ZeitplanAutomationsCard", 1)[1]
         for token in ("this.targetEditor(", "this.bindTargets()", "data-action-up", "data-action-down"):
             self.assertIn(token, section)
-        for token in ('id="picker-floor"', 'id="picker-area"', 'id="picker-category"', 'id="picker-group"', 'id="picker-label"'):
+        for token in ('id="picker-floor"', 'id="picker-area"', 'id="picker-category"', 'id="picker-status"', 'id="picker-group"', 'id="picker-label"'):
             self.assertIn(token, self.source)
         self.assertIn("label_actions", section)
         self.assertIn("config:{target:", section)
         self.assertNotIn('id="event-domain"', section)
         self.assertNotIn('id="event-service"', section)
+
+    def test_native_event_backend_expands_label_targets_and_keeps_legacy_actions(self):
+        integration = (ROOT / "custom_components" / "zeitplan" / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('target = config.get("target")', integration)
+        self.assertIn('resolve_label_target_action(target, entity_id)', integration)
+        self.assertIn('Backward compatibility for automations saved by 0.7.0b1', integration)
+        self.assertIn('normalized_actions.append({"id": action.id, "type": action.type, "config": normalized_config})', integration)
+
+    def test_beta_version_is_0_7_0b2(self):
+        manifest = json.loads((ROOT / "custom_components" / "zeitplan" / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["version"], "0.7.0b2")
+        integration = (ROOT / "custom_components" / "zeitplan" / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('zeitplan-card-0.7.0b2.js', integration)
 
     def test_supported_locales_have_matching_automation_translations(self):
         de = json.loads((TRANSLATIONS / "de.json").read_text(encoding="utf-8"))
