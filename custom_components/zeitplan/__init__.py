@@ -681,7 +681,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         if current is None:
             return False
-        return await execute_legacy_actions(current, triggered_at, payload.get("_abort_event'))
+        return await execute_legacy_actions(current, triggered_at, payload.get("_abort_event"))
 
     async def log_dispatch(automation_id, status, message, triggered_at):
         current = next(
@@ -1536,7 +1536,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if candidate.automation_type != "event":
                 raise AutomationError("Dieser Speichervorgang unterstützt nur Ereignis-Automationen")
             for trigger in candidate.triggers:
-                validate_event_trigger(trigger.type, trigger.config)
+                normalized_trigger = validate_event_trigger(trigger.type, trigger.config)
+                if hass.states.get(normalized_trigger["entity_id"]) is None:
+                    raise AutomationError(f"Trigger-Entität {normalized_trigger['entity_id']} ist nicht vorhanden")
+                zone_entity_id = normalized_trigger.get("zone_entity_id")
+                if zone_entity_id and hass.states.get(zone_entity_id) is None:
+                    raise AutomationError(f"Zone {zone_entity_id} ist nicht vorhanden")
             _validate_condition_entities(hass, candidate.conditions)
             normalized_actions = []
             for action in candidate.actions:
