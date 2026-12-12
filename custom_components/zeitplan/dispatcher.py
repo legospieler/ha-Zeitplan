@@ -117,8 +117,23 @@ class AutomationDispatcher:
                     await self._log(automation_id, "skipped", message, triggered_at)
                     return DispatchResult(automation_id, trigger_id, "skipped", message)
 
+                # Condition evaluation may await HA state/calendar I/O. Resolve a
+                # fresh snapshot afterwards and only execute if the definition is
+                # still byte-for-byte equivalent at the model level to the one
+                # whose conditions were checked. This prevents a save/delete
+                # during evaluation from running unchecked actions.
+                latest_automation = self._resolve_automation(automation_id)
+                if latest_automation is None:
+                    message = "Automation was deleted while conditions were evaluated"
+                    await self._log(automation_id, "skipped", message, triggered_at)
+                    return DispatchResult(automation_id, trigger_id, "skipped", message)
+                if latest_automation != automation:
+                    message = "Automation changed while conditions were evaluated"
+                    await self._log(automation_id, "skipped", message, triggered_at)
+                    return DispatchResult(automation_id, trigger_id, "skipped", message)
+
                 executed = await self._execute_actions(
-                    automation, trigger_id, triggered_at, dict(payload or {})
+                    latest_automation, trigger_id, triggered_at, dict(payload or {})
                 )
                 if executed is False:
                     return DispatchResult(

@@ -16,11 +16,13 @@ SPEC.loader.exec_module(dispatcher_module)
 AutomationDispatcher = dispatcher_module.AutomationDispatcher
 
 
-def definition(automation_id="automation.one", enabled=True):
+def definition(automation_id="automation.one", enabled=True, name="Automation", actions=None):
     return SimpleNamespace(
         id=automation_id,
+        name=name,
         enabled=enabled,
         triggers=[SimpleNamespace(id=f"{automation_id}:trigger")],
+        actions=actions or [SimpleNamespace(id=f"{automation_id}:action", config={"target": "old"})],
     )
 
 
@@ -35,12 +37,15 @@ class DispatcherTests(unittest.IsolatedAsyncioTestCase):
         self.action_calls = []
         self.logs = []
         self.action_gate = None
+        self.during_condition = None
 
         def resolve(automation_id):
             return self.definitions.get(automation_id)
 
         async def evaluate(automation, triggered_at):
             self.condition_results.append((automation.id, triggered_at))
+            if self.during_condition is not None:
+                self.during_condition()
             return True, ""
 
         async def execute(automation, trigger_id, triggered_at, payload):
@@ -100,6 +105,40 @@ class DispatcherTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.status, "skipped")
         self.assertEqual(self.action_calls, [])
         self.assertIn("presence absent", self.logs[-1][2])
+
+    async def test_definition_change_during_condition_check_aborts_actions(self):
+        original = self.definitions["automation.one"]
+        updated = definition(
+            name="Edited automation",
+            actions=[SimpleNamespace(id="replacement:action", config={"target": "new"})],
+        )
+        self.during_condition = lambda: self.definitions.__setitem__("automation.one", updated)
+
+        result = await self.dispatch()
+
+        self.assertEqual(result.status, "skipped")
+        self.assertEqual(self.action_calls, [])
+        self.assertIn("changed", result.message.lower())
+        self.assertEqual(self.logs[-1][1], "skipped")
+        self.assertIn("changed", self.logs[-1][2].lower())
+        self.assertIsNot(self.definitions["automation.one"], original)
+
+    async def test_deletion_during_condition_check_aborts_actions(self):
+        self.during_condition = lambda: self.definitions.pop("automation.one")
+
+        result = await self.dispatch()
+
+        self.assertEqual(result.status, "skipped")
+        self.assertEqual(self.action_calls, [])
+        self.assertIn("deleted", result.message.lower())
+        self.assertEqual(self.logs[-1][1], "skipped")
+        self.assertIn("deleted", self.logs[-1][2].lower())
+
+    async def test_unchanged_definition_still_executes_after_condition_check(self):
+        result = await self.dispatch()
+        self.assertEqual(result.status, "executed")
+        self.assertEqual(len(self.action_calls), 1)
+        self.assertEqual(self.logs, [])
 
     async def test_duplicate_trigger_is_suppressed_while_run_is_active(self):
         self.action_gate = asyncio.Event()
