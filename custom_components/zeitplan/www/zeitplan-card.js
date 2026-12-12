@@ -1710,7 +1710,7 @@ class ZeitplanAutomationsCard extends ZeitplanCard {
     this.querySelectorAll('[data-delete-automation]').forEach(b=>b.onclick=async()=>{const item=automations.find(x=>x.id===b.dataset.deleteAutomation);if(!item||!confirm(this.t('automation.confirm_delete',{name:item.name})))return;try{await this.ws({type:'zeitplan/automation/delete',automation_id:item.id});await this.refreshAll();}catch(e){alert(this.t('automation.save_error',{error:e.message}));}});
     this.querySelector('#dialog').addEventListener('close',()=>{if(this._pendingRender){this._pendingRender=false;this.refresh();}});
   }
-  openTriggerEntityPicker(parent,entityOptions,selectedValues,triggerType,selectionMode,onUpdate){
+  openTriggerEntityPicker(parent,entityOptions,selectedValues,triggerType,selectionMode,onUpdate,initialFilters,onFiltersChange){
     const dialog=parent.querySelector('#entityPicker');
     const escHtml=value=>String(value??'').replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]));
     const options=(items,key,label)=>'<option value="">'+escHtml(label)+'</option>'+items.map(item=>'<option value="'+escHtml(item[key])+'">'+escHtml(item.name)+'</option>').join('');
@@ -1718,6 +1718,7 @@ class ZeitplanAutomationsCard extends ZeitplanCard {
     dialog.innerHTML='<div class="editor-title"><div><h3>'+escHtml(this.t('automation.trigger_entities'))+'</h3><p class="muted-note">'+escHtml(this.t('picker.description'))+'</p></div><button id="trigger-picker-close" type="button">✕</button></div><input id="trigger-picker-search" type="search" placeholder="'+escHtml(this.t('picker.search'))+'"><details class="advanced-conditions entity-picker-filters"><summary><h4>'+escHtml(this.t('filter.title'))+'</h4></summary><div class="grid"><div><label>'+escHtml(this.t('access.floor'))+'</label><select id="trigger-picker-floor">'+options(floors,'floor_id',this.t('picker.all_floors'))+'</select></div><div><label>'+escHtml(this.t('access.area'))+'</label><select id="trigger-picker-area">'+options(areas,'area_id',this.t('picker.all_areas'))+'</select></div><div><label>'+escHtml(this.t('picker.entity_type'))+'</label><select id="trigger-picker-domain"><option value="">'+escHtml(this.t('automation.filter_any'))+'</option>'+[...new Set(entityOptions.map(item=>item.domain))].sort().map(domain=>'<option value="'+escHtml(domain)+'">'+escHtml(domain)+'</option>').join('')+'</select></div><div><label>'+escHtml(this.t('picker.status'))+'</label><select id="trigger-picker-status"><option value="">'+escHtml(this.t('automation.filter_any'))+'</option><option value="available">'+escHtml(this.t('picker.available'))+'</option><option value="unavailable">'+escHtml(this.t('picker.unavailable'))+'</option></select></div><div><label>'+escHtml(this.t('picker.group'))+'</label><select id="trigger-picker-group"><option value="">'+escHtml(this.t('automation.filter_any'))+'</option><option value="__none__">'+escHtml(this.t('filter.no_group'))+'</option>'+groups.map(item=>'<option value="'+escHtml(item.id)+'">'+escHtml(item.name)+'</option>').join('')+'</select></div><div><label>'+escHtml(this.t('filter.label'))+'</label><select id="trigger-picker-label"><option value="">'+escHtml(this.t('automation.filter_any'))+'</option><option value="__none__">'+escHtml(this.t('filter.no_label'))+'</option>'+labels.map(item=>'<option value="'+escHtml(item.label_id)+'">'+escHtml(item.name)+'</option>').join('')+'</select></div></div></details><div id="trigger-picker-list" class="entity-picker-list"></div><div class="actions editor-actions"><button id="trigger-picker-confirm" type="button" class="primary">'+escHtml(this.t('editor.select'))+'</button></div>';
     const get=id=>dialog.querySelector('#trigger-picker-'+id);
     const presence=triggerType==='presence';
+    for(const key of ['floor','area','domain','status','group','label']){const map={floor:'floor',area:'area',domain:'type',status:'status',group:'group',label:'label'};get(key).value=initialFilters?.[map[key]]||'';}
     const render=()=>{
       const search=(get('search').value||'').trim().toLocaleLowerCase();
       const f={floor:get('floor').value,area:get('area').value,domain:get('domain').value,status:get('status').value,group:get('group').value,label:get('label').value};
@@ -1727,7 +1728,7 @@ class ZeitplanAutomationsCard extends ZeitplanCard {
     };
     ['search','floor','area','domain','status','group','label'].forEach(id=>get(id).addEventListener(id==='search'?'input':'change',render));
     dialog.querySelector('#trigger-picker-close').onclick=()=>dialog.close();
-    dialog.querySelector('#trigger-picker-confirm').onclick=()=>{if(!selectedValues.size){alert(this.t('automation.choose_entity'));return;}onUpdate();dialog.close();};
+    dialog.querySelector('#trigger-picker-confirm').onclick=()=>{if(!selectedValues.size){alert(this.t('automation.choose_entity'));return;}onFiltersChange({status:get('status').value,type:get('domain').value,area:get('area').value,floor:get('floor').value,group:get('group').value,label:get('label').value});onUpdate();dialog.close();};
     render();
     if(!dialog.open)dialog.showModal();
   }
@@ -1758,7 +1759,7 @@ class ZeitplanAutomationsCard extends ZeitplanCard {
     modeSelect.value=c.selection_mode||(selectedEntityIds.length>1||selectedZoneIds.length>1?'advanced':'simple');
     dialog.querySelector('#event-direction').value=c.above!==undefined?'above':'below';
     dialog.querySelector('#event-presence').value=c.event||'arrival';
-    const selectedEntityValues=new Set(selectedEntityIds);
+    const selectedEntityValues=new Set(selectedEntityIds),triggerFilterValues={status:triggerFilters.status||'',type:triggerFilters.type||'',area:triggerFilters.area||'',floor:triggerFilters.floor||'',group:triggerFilters.group||'',label:triggerFilters.label||''};
     const updateTriggerSelection=()=>{
       const values=[...selectedEntityValues];
       dialog.querySelector('#event-selected-entities').textContent=values.length?values.map(id=>entityOptions.find(item=>item.id===id)?.name||id).join(', '):this.t('automation.choose_entity');
@@ -1767,7 +1768,7 @@ class ZeitplanAutomationsCard extends ZeitplanCard {
     const show=()=>{const v=type.value;dialog.querySelector('#event-state-fields').hidden=v!=='state';dialog.querySelector('#event-numeric-fields').hidden=v!=='numeric_state';dialog.querySelector('#event-presence-fields').hidden=v!=='presence';dialog.querySelector('#event-zone').hidden=!['enter_zone','leave_zone'].includes(dialog.querySelector('#event-presence').value);dialog.querySelector('#event-advanced-selection').open=modeSelect.value==='advanced';const zoneSelect=dialog.querySelector('#event-zone');zoneSelect.multiple=modeSelect.value==='advanced';zoneSelect.size=modeSelect.value==='advanced'?4:1;updateTriggerSelection();};
     type.onchange=show;modeSelect.onchange=show;dialog.querySelector('#event-presence').onchange=show;
     dialog.querySelector('#event-advanced-selection').addEventListener('toggle',event=>{modeSelect.value=event.currentTarget.open?'advanced':'simple';if(modeSelect.value==='simple'&&selectedEntityValues.size>1){const first=[...selectedEntityValues][0];selectedEntityValues.clear();if(first)selectedEntityValues.add(first);}show();});
-    dialog.querySelector('#event-pick-entities').onclick=()=>this.openTriggerEntityPicker(dialog,entityOptions,selectedEntityValues,type.value,modeSelect.value,updateTriggerSelection);
+    dialog.querySelector('#event-pick-entities').onclick=()=>this.openTriggerEntityPicker(dialog,entityOptions,selectedEntityValues,type.value,modeSelect.value,updateTriggerSelection,triggerFilterValues,values=>Object.assign(triggerFilterValues,values));
     show();
     [...dialog.querySelector('#event-zone').options].forEach(option=>option.selected=selectedZoneIds.includes(option.value));
     const bindActionOrder=()=>dialog.querySelectorAll('#targets > .target-edit').forEach((row,index)=>{
@@ -1797,7 +1798,7 @@ class ZeitplanAutomationsCard extends ZeitplanCard {
         const name=dialog.querySelector('#event-name').value.trim(),kind=type.value,entities=[...selectedEntityValues];
         if(!name)throw new Error(this.t('automation.name_required'));if(!entities.length)throw new Error(this.t('automation.choose_entity'));
         if(modeSelect.value==='simple'&&entities.length>1)entities.splice(1);
-        const cfg={entity_id:entities[0],entity_ids:entities,selection_mode:modeSelect.value,filters:{status:dialog.querySelector('#event-filter-status').value,type:dialog.querySelector('#event-filter-type-entity').value,area:dialog.querySelector('#event-filter-area').value,floor:dialog.querySelector('#event-filter-floor').value,group:dialog.querySelector('#event-filter-group').value,label:dialog.querySelector('#event-filter-label').value}};
+        const cfg={entity_id:entities[0],entity_ids:entities,selection_mode:modeSelect.value,filters:{...triggerFilterValues}};
         if(kind==='state'){const from=dialog.querySelector('#event-from').value,to=dialog.querySelector('#event-to').value;if(!from&&!to)throw new Error(this.t('automation.state_required'));if(from)cfg.from=from;if(to)cfg.to=to;}
         if(kind==='numeric_state'){const raw=dialog.querySelector('#event-threshold').value,n=Number(raw);if(!raw||!Number.isFinite(n))throw new Error(this.t('automation.threshold_required'));cfg[dialog.querySelector('#event-direction').value]=n;cfg.hysteresis=Number(dialog.querySelector('#event-hysteresis').value||0);}
         if(kind==='presence'){cfg.event=dialog.querySelector('#event-presence').value;if(['enter_zone','leave_zone'].includes(cfg.event)){const zones=[...dialog.querySelector('#event-zone').selectedOptions].map(option=>option.value);if(!zones.length)throw new Error(this.t('automation.zone_required'));cfg.zone_entity_id=zones[0];cfg.zone_entity_ids=zones;}}
