@@ -23,6 +23,7 @@ def definition(automation_id="automation.one", enabled=True, name="Automation", 
         enabled=enabled,
         triggers=[SimpleNamespace(id=f"{automation_id}:trigger")],
         actions=actions or [SimpleNamespace(id=f"{automation_id}:action", config={"target": "old"})],
+        execution={},
     )
 
 
@@ -192,6 +193,48 @@ class DispatcherTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, "service failed"):
             await self.dispatch()
         self.assertEqual(self.dispatcher.active_automation_ids, frozenset())
+
+    async def test_cooldown_blocks_repeat_until_expiry_and_can_be_reset(self):
+        clock = [100.0]
+        self.definitions["automation.one"].execution = {"cooldown_seconds": 30}
+        self.dispatcher = AutomationDispatcher(
+            resolve_automation=lambda ident: self.definitions.get(ident),
+            evaluate_conditions=self.dispatcher._evaluate_conditions,
+            execute_actions=self.dispatcher._execute_actions,
+            log=self.dispatcher._log,
+            monotonic=lambda: clock[0],
+        )
+        self.assertEqual((await self.dispatch()).status, "executed")
+        self.assertEqual((await self.dispatch()).status, "cooldown")
+        clock[0] = 131.0
+        self.assertEqual((await self.dispatch()).status, "executed")
+        self.dispatcher.reset_cooldown("automation.one")
+        self.assertEqual((await self.dispatch()).status, "executed")
+
+    async def test_abort_during_actions_is_cooperative(self):
+        started = asyncio.Event()
+        release = asyncio.Event()
+        async def wait_for_abort(_automation, _trigger, _when, payload):
+            started.set()
+            await release.wait()
+            return True
+        self.dispatcher._execute_actions = wait_for_abort
+        task = asyncio.create_task(self.dispatch())
+        await started.wait()
+        self.assertTrue(self.dispatcher.abort("automation.one"))
+        release.set()
+        self.assertEqual((await task).status, "aborted")
+        self.assertFalse(self.dispatcher.abort("automation.one"))
+
+    async def test_abort_while_queued_prevents_execution(self):
+        await self.dispatcher._semaphore.acquire()
+        task = asyncio.create_task(self.dispatch())
+        while "automation.one" not in self.dispatcher.active_automation_ids:
+            await asyncio.sleep(0)
+        self.assertTrue(self.dispatcher.abort("automation.one"))
+        self.dispatcher._semaphore.release()
+        self.assertEqual((await task).status, "aborted")
+        self.assertEqual(self.action_calls, [])
 
     async def test_stop_rejects_new_dispatches(self):
         self.dispatcher.stop()
