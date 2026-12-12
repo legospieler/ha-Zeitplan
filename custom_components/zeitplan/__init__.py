@@ -653,8 +653,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def execute_automation_actions(automation, trigger_id, triggered_at, payload):
         if automation.source.get("kind") == "native_event":
             creator_schedule = {"created_by": automation.source.get("created_by")}
+            audit_context = {"id": automation.id, "name": automation.name, "targets": []}
             ran = 0
-            for action in automation.actions:
+            for index, action in enumerate(automation.actions, start=1):
                 abort_event = payload.get("_abort_event")
                 if abort_event is not None and abort_event.is_set():
                     break
@@ -664,15 +665,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 entity_id = config["entity_id"]
                 service_data = dict(config.get("service_data", {}))
                 service_data["entity_id"] = entity_id
-                executed, denial_reason = await async_execute_as_creator(
-                    hass, creator_schedule, entity_id, config["domain"], config["service"],
-                    service_data, Context, "control",
-                )
-                if not executed:
-                    if not config.get("continue_on_error", False):
+                try:
+                    executed, denial_reason = await async_execute_as_creator(
+                        hass, creator_schedule, entity_id, config["domain"], config["service"],
+                        service_data, Context, "control",
+                    )
+                    if not executed:
                         raise PermissionError(denial_reason or "Aktion nicht berechtigt")
-                    continue
-                ran += 1
+                    ran += 1
+                    log(audit_context, "executed", f"Ereignisaktion {index}: {entity_id}: {config['domain']}.{config['service']}", triggered_at, entity_id=entity_id)
+                    await persist()
+                except Exception as err:
+                    log(audit_context, "error", f"Ereignisaktion {index}: {entity_id}: {type(err).__name__}: {err}", triggered_at, entity_id=entity_id)
+                    await persist()
+                    if not config.get("continue_on_error", False):
+                        raise
             return ran > 0
         schedule_id = automation.source.get("schedule_id")
         current = next(
